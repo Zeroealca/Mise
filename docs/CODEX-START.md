@@ -1,0 +1,2 @@
+# Prompt inicial para Codex
+Lee AGENTS.md de raíz y aplicaciones, docs/PRODUCT.md, docs/ARCHITECTURE.md, docs/ROADMAP.md y las skills relevantes de .agents/skills. Inspecciona el repositorio. Implementa únicamente F0, con versiones compatibles verificadas, monorepo pnpm, frontend React/Vite y backend NestJS. No implementes aún funcionalidades de producto. Antes de editar, resume el plan y decisiones pendientes; después ejecuta verificaciones y reporta archivos, comandos, resultados y bloqueos. No despliegues ni uses credenciales reales. Detente al terminar F0 para revisión.

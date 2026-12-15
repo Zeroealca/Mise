@@ -1,0 +1,14 @@
+import { Controller, Get, Module } from "@nestjs/common";
+import type { HealthResponse } from "@mise/types";
+import { healthResponseSchema } from "@mise/validation";
+
+@Controller("health")
+class HealthController {
+  @Get()
+  check(): HealthResponse {
+    return healthResponseSchema.parse({ status: "ok" });
+  }
+}
+
+@Module({ controllers: [HealthController] })
+export class AppModule {}

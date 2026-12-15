@@ -1,0 +1,28 @@
+{
+  "name": "mise",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.21.0",
+  "engines": {
+    "node": "^24.14.0 || ^26.5.0"
+  },
+  "scripts": {
+    "dev": "tsc -b && pnpm --parallel --include-workspace-root --filter mise --filter \"./apps/*\" run watch",
+    "watch": "tsc -b --watch --preserveWatchOutput",
+    "build": "tsc -b && pnpm --filter @mise/web build",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -b && pnpm --filter @mise/web typecheck",
+    "test": "pnpm build && node --test apps/*/test/*.test.mjs",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0"
+  }
+}

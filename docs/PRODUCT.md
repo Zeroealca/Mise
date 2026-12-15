@@ -1,0 +1,13 @@
+# Requerimientos de producto
+## MVP
+- Registro con correo/contraseña sin verificación obligatoria; Google OAuth. Cambio de contraseña autenticado. Sin recuperación por correo, informar al usuario. No vincular cuentas automáticamente por correo no verificado.
+- Workspace personal creado al registrarse; modelo preparado para compartir, invitaciones V2.
+- Recetas: nombre, una o varias categorías (desayuno, almuerzo, merienda), porciones base positivas, kcal aproximadas por porción opcionales, ingredientes estructurados y pasos ordenados. Sin fotos, etiquetas, tiempos ni favoritos en MVP.
+- Ingredientes: catálogo por workspace, nombre, categoría de compras, unidad y cantidad positiva; permitir indicación sin cantidad (al gusto). Normalizar g/kg y ml/L; no convertir masa a volumen ni unidades domésticas sin equivalencia explícita. No sumar unidades incompatibles.
+- Plan: fecha inicial, semanas enteras positivas, personas, tres comidas diarias por defecto; permitir elegir categorías. Sin límite fijo de cuatro semanas; validar límites técnicos razonables y documentarlos. Reglas: sin repetir en plan, sin repetir dentro de semana, libre. Advertir si no hay solución; nunca relajar reglas silenciosamente.
+- Sustituir manual o aleatoriamente, bloquear/desbloquear platos, regenerar día, semana o plan respetando bloqueos y restricciones globales. Mostrar conflicto si selección manual viola regla y solicitar decisión. Guardar historial y duplicar planes. Conservar snapshot de receta/porciones en entradas históricas; actualizar explícitamente si se desea.
+- Compras: por semana, rango o plan completo; consolidar cantidades escaladas, agrupar por categoría, añadir ítems manuales y marcar comprados. Recalcular tras editar plan; preservar checks solo si identidad y cantidad no cambian; señalar cambios.
+- PDF local: completo (calendario, compras y recetas), compras, recetas. Incluir nombre, ingredientes, kcal y preparación, porciones y rango; deduplicar snapshots idénticos. Calorías desconocidas no cuentan como cero; indicar total parcial.
+- Inicio con comidas del día, Recetas, Planes (historial), Compras, Ajustes. Español, mobile-first, tema claro/oscuro. Exportar respaldo JSON versionado e importar con validación y vista previa.
+## V2
+Favoritos con ponderación configurable sin romper restricciones; invitaciones por código revocable, de un uso y con caducidad; workspaces compartidos, inventario y presupuesto. Sin correo transaccional.

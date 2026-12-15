@@ -1,0 +1,10 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/domain" },
+    { "path": "packages/types" },
+    { "path": "packages/validation" },
+    { "path": "packages/sync" },
+    { "path": "apps/api" }
+  ]
+}

@@ -1,0 +1,2 @@
+# Backend
+NestJS modular, Prisma, PostgreSQL, Better Auth, Swagger. Validar DTO/contratos y autorización por workspace en cada operación. Auth mediante integración oficial compatible con versiones instaladas; verificar cookies, CORS, CSRF y proxy antes de implementar. Usar transacciones para cambios, registro de eventos y recibos idempotentes. No exponer datos de otros workspaces. Migraciones revisables; probar con PostgreSQL real local. No usar SQLite como sustituto de pruebas de concurrencia.
