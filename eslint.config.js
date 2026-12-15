@@ -1,6 +1,6 @@
 import tseslint from "typescript-eslint";
 export default [
-  { ignores: ["**/dist/**", ".pnpm-store/**"] },
+  { ignores: ["**/dist/**", "apps/api/src/generated/**", ".pnpm-store/**"] },
   ...tseslint.configs.recommended,
   {
     files: ["apps/web/**/*.{ts,tsx}", "packages/**/*.ts"],
@@ -10,6 +10,8 @@ export default [
         {
           patterns: [
             "node:*",
+            "**/apps/api/**",
+            "**/api/src/**",
             "@prisma/*",
             "@nestjs/*",
             "@mise/api",

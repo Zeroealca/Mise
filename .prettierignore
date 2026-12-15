@@ -13,3 +13,4 @@ pnpm-lock.yaml
 AGENTS.md
 apps/*/AGENTS.md
 docs/
+apps/api/src/generated/

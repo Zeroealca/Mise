@@ -17,10 +17,14 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
-      - name: Check PostgreSQL
+      - name: Check PostgreSQL and run tests
         run: |
           export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          export POSTGRES_DB=mise_test
+          export TEST_DATABASE_URL="postgresql://mise:${POSTGRES_PASSWORD}@127.0.0.1:5432/mise_test"
+          export DATABASE_URL="$TEST_DATABASE_URL" DIRECT_URL="$TEST_DATABASE_URL"
           trap 'docker compose down' EXIT
           pnpm db:up
-          docker compose exec -T postgres psql -U mise -d mise -c 'SELECT 1'
+          docker compose exec -T postgres psql -U mise -d mise_test -c 'SELECT 1'
+          NODE_ENV=test pnpm db:migrate
+          pnpm test

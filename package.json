@@ -14,9 +14,11 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -b && pnpm --filter @mise/web typecheck",
-    "test": "pnpm build && node --test apps/*/test/*.test.mjs",
+    "test": "pnpm build && node --import ./apps/api/test/setup.mjs --test apps/*/test/*.test.mjs",
     "db:up": "docker compose up -d --wait",
-    "db:down": "docker compose down"
+    "db:down": "docker compose down",
+    "postinstall": "pnpm --filter @mise/api exec prisma generate",
+    "db:migrate": "pnpm --filter @mise/api exec prisma migrate deploy"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

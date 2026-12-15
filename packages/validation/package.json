@@ -11,5 +11,8 @@
   "dependencies": {
     "@mise/types": "workspace:*",
     "zod": "4.6.7"
+  },
+  "scripts": {
+    "build": "tsc -b"
   }
 }

@@ -8,5 +8,7 @@
       "default": "./dist/index.js"
     }
   },
-  "dependencies": {}
+  "scripts": {
+    "build": "tsc -b"
+  }
 }

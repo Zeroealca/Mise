@@ -8,3 +8,10 @@ coverage/
 !.env.example
 *.log
 .DS_Store
+*.tmp
+*.swp
+*.pem
+*.key
+*.p12
+*.pfx
+apps/api/src/generated/
