@@ -1,3 +1,4 @@
+import { ingredientSchema, recipeSchema } from "./recipes.js";
 import { z } from "zod";
 export const protocol = 2;
 const uuid = z.uuid().toLowerCase();
@@ -10,8 +11,11 @@ export type Adapter = {
   canWrite: (role: "OWNER" | "MEMBER") => boolean;
 };
 export type Registry = ReadonlyMap<string, Adapter>;
-// No application aggregate is enabled yet. Tests inject their own adapters.
-export const entities: Registry = new Map();
+const canWrite: Adapter["canWrite"] = (role) => role === "OWNER";
+export const entities: Registry = new Map<string, Adapter>([
+  ["ingredient", { schema: ingredientSchema, canWrite }],
+  ["recipe", { schema: recipeSchema, canWrite }],
+]);
 export const operationSchema = z.strictObject({
   operationId: uuid,
   aggregateId: uuid,
@@ -122,7 +126,27 @@ export const makeSyncDocs = (): Record<"push" | "page" | "results", object> => {
     unrepresentable: "any" as const,
   };
   return {
-    push: z.toJSONSchema(pushSchema, { ...options, io: "input" }),
+    push: z.toJSONSchema(
+      z.object({
+        workspaceId: uuid,
+        operations: z
+          .array(
+            z.union([
+              operationSchema.extend({
+                entity: z.literal("recipe"),
+                payload: recipeSchema.nullable(),
+              }),
+              operationSchema.extend({
+                entity: z.literal("ingredient"),
+                payload: ingredientSchema.nullable(),
+              }),
+            ]),
+          )
+          .min(1)
+          .max(20),
+      }),
+      { ...options, io: "input" },
+    ),
     results: z.toJSONSchema(resultsSchema, options),
     page: z.toJSONSchema(pageSchema, options),
   };

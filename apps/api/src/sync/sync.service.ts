@@ -1,3 +1,4 @@
+import { persist } from "../recipes/persist.js";
 import {
   Injectable,
   NotFoundException,
@@ -175,23 +176,31 @@ export class SyncService {
       if (Boolean(current?.deletedAt) !== (op.type === "restore")) {
         result.reason = current?.deletedAt ? "restore-required" : "not-deleted";
       } else {
-        const { syncCursor } = await tx.workspace.update({
-          where: { id: workspaceId },
-          data: { syncCursor: { increment: 1 } },
-          select: { syncCursor: true },
-        });
-        const row = await tx.syncEvent.create({
-          data: {
-            workspaceId,
-            cursor: syncCursor,
-            aggregateId,
-            version: baseVersion + 1,
-            payload: { entity: op.entity, value: payload },
-            deletedAt: payload ? null : new Date(),
-          },
-        });
-        result.status = "applied";
-        result.record = snapshot(row);
+        const now = new Date();
+        const reason = await persist(tx, workspaceId, op, now);
+        if (reason) {
+          result.status = "rejected";
+          result.reason = reason;
+        } else {
+          const { syncCursor } = await tx.workspace.update({
+            where: { id: workspaceId },
+            data: { syncCursor: { increment: 1 } },
+            select: { syncCursor: true },
+          });
+          const row = await tx.syncEvent.create({
+            data: {
+              workspaceId,
+              cursor: syncCursor,
+              aggregateId,
+              version: baseVersion + 1,
+              payload: { entity: op.entity, value: payload },
+              updatedAt: now,
+              deletedAt: payload ? null : now,
+            },
+          });
+          result.status = "applied";
+          result.record = snapshot(row);
+        }
       }
     }
     await tx.syncReceipt.create({

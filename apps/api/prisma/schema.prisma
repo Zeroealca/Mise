@@ -74,6 +74,8 @@ enum WorkspaceRole {
 }
 
 model Workspace {
+  recipes         Recipe[]
+  ingredients     Ingredient[]
   id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name            String
   personalOwnerId String?           @unique @db.Uuid
@@ -128,4 +130,78 @@ model SyncReceipt {
 
   @@id([workspaceId, operationId])
   @@map("sync_receipts")
+}
+
+enum Category {
+  BREAKFAST
+  LUNCH
+  DINNER
+}
+
+model Ingredient {
+  workspaceId    String             @db.Uuid
+  workspace      Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  id             String             @db.Uuid
+  name           String
+  normalizedName String?
+  version        Int
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @db.Timestamptz(3)
+  deletedAt      DateTime?          @db.Timestamptz(3)
+  lines          RecipeIngredient[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, normalizedName])
+  @@map("ingredients")
+}
+
+model Recipe {
+  workspaceId String             @db.Uuid
+  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  id          String             @db.Uuid
+  name        String
+  portions    Int
+  calories    Int?
+  categories  Category[]
+  version     Int
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime           @updatedAt @db.Timestamptz(3)
+  deletedAt   DateTime?          @db.Timestamptz(3)
+  ingredients RecipeIngredient[]
+  steps       RecipeStep[]
+
+  @@id([workspaceId, id])
+  @@index([workspaceId, updatedAt])
+  @@map("recipes")
+}
+
+model RecipeIngredient {
+  workspaceId  String     @db.Uuid
+  recipeId     String     @db.Uuid
+  recipe       Recipe     @relation(fields: [workspaceId, recipeId], references: [workspaceId, id], onDelete: Cascade)
+  id           String     @db.Uuid
+  ingredientId String     @db.Uuid
+  ingredient   Ingredient @relation(fields: [workspaceId, ingredientId], references: [workspaceId, id], onDelete: NoAction)
+  position     Int
+  quantity     String?
+  unit         String
+  note         String?
+
+  @@id([workspaceId, recipeId, id])
+  @@unique([workspaceId, recipeId, position])
+  @@index([workspaceId, ingredientId])
+  @@map("recipe_ingredients")
+}
+
+model RecipeStep {
+  workspaceId String @db.Uuid
+  recipeId    String @db.Uuid
+  recipe      Recipe @relation(fields: [workspaceId, recipeId], references: [workspaceId, id], onDelete: Cascade)
+  id          String @db.Uuid
+  position    Int
+  instruction String
+
+  @@id([workspaceId, recipeId, id])
+  @@unique([workspaceId, recipeId, position])
+  @@map("recipe_steps")
 }

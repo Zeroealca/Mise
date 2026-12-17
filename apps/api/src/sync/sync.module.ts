@@ -97,7 +97,7 @@ class SyncController {
   @ApiBody({
     schema: syncDocs.push,
     description:
-      "Hasta 20 operaciones independientes, una por agregado. format 1, entity registrada, create/update/delete/restore. Los datos inválidos reciben rejected con reason",
+      "Hasta 20 operaciones independientes, una por agregado. format 1, entity registrada, create/update/delete/restore. recipe incluye pasos e ingredientes en orden desde posición 0. ingredient exige normalizedName en NFC, minúsculas y espacios simples. Enviar altas de ingredientes antes de recetas. Solo delete lleva payload nulo. Cantidad decimal o fracción positiva, null para taste. Rechazos duplicate, missing-ingredient e in-use conservan el recibo",
   })
   @ApiOkResponse({ schema: syncDocs.results })
   push(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
