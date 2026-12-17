@@ -37,11 +37,11 @@ test("protected routes redirect only on a confirmed anonymous session", async (t
     assert.equal(state.kind, "unavailable");
     assert.equal(redirectFor(state, "/"), null);
   }
-  mock.mock.mockImplementation(async (path) =>
+  mock.mock.mockImplementation(async () =>
     Response.json({
-      id: crypto.randomUUID(),
-      name: "Ana",
-      ...(path === "/api/me" ? { email: "a@example.com" } : { role: "OWNER" }),
+      user: { id: crypto.randomUUID(), name: "Ana", email: "a@example.com" },
+      workspace: { id: crypto.randomUUID(), name: "Personal", role: "OWNER" },
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
     }),
   );
   const active = await restore();

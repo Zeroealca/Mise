@@ -17,7 +17,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - name: Check PostgreSQL and run tests
+      - name: Run tests including Chrome DOM and recovery regressions with isolated PostgreSQL
         run: |
           export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
           export POSTGRES_DB=mise_test
@@ -28,3 +28,4 @@ jobs:
           docker compose exec -T postgres psql -U mise -d mise_test -c 'SELECT 1'
           NODE_ENV=test pnpm db:migrate
           pnpm test
+      - run: pnpm test:offline

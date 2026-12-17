@@ -1,3 +1,6 @@
+import { fixtures } from "../../../packages/validation/test/fixtures.mjs";
+import { SyncService } from "../dist/sync/sync.service.js";
+import { verifySync } from "./sync.mjs";
 import "./setup.mjs";
 import "reflect-metadata";
 import test from "node:test";
@@ -26,9 +29,20 @@ test(
     const signup = "/auth/sign-up/email",
       login = "/auth/sign-in/email",
       personal = "/workspaces/personal";
+    const contexts = new Map();
     const request = (path, cookie = "", body, source = origin) =>
       fetch(base + "/api" + path, {
-        headers: { cookie, origin: source, "content-type": "application/json" },
+        headers: {
+          ...(path.startsWith("/sync/")
+            ? {
+                "X-Mise-Sync": "2",
+                "X-Mise-Context": contexts.get(cookie) ?? "unknown",
+              }
+            : {}),
+          cookie,
+          origin: source,
+          "content-type": "application/json",
+        },
         ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
       });
     const read = async (path, cookie) => {
@@ -70,6 +84,7 @@ test(
       const r = await request(signup, "", data);
       assert.equal(r.status, 200);
       const cookie = cookieOf(r);
+      contexts.set(cookie, (await read("/workspaces/access", cookie)).context);
       const me = await read("/me", cookie);
       assert.equal(me.email, data.email);
       const workspace = await read(personal, cookie);
@@ -79,6 +94,46 @@ test(
     }
     const first = await register(a),
       second = await register(b);
+    await t.test(
+      "sync protocol and session binding; no production fixture",
+      async () => {
+        const url =
+          base + "/api/sync/bootstrap?workspaceId=" + first.workspace.id;
+        assert.equal(
+          (await fetch(url, { headers: { cookie: first.cookie } })).status,
+          426,
+        );
+        assert.equal(
+          (
+            await fetch(url, {
+              headers: {
+                cookie: first.cookie,
+                "X-Mise-Sync": "2",
+                "X-Mise-Context": contexts.get(second.cookie),
+              },
+            })
+          ).status,
+          401,
+        );
+        const denied = await request("/sync/push", first.cookie, {
+          workspaceId: first.workspace.id,
+          operations: [
+            {
+              entity: "note",
+              format: 1,
+              type: "create",
+              payload: { text: "disabled" },
+              aggregateId: randomUUID(),
+              operationId: randomUUID(),
+              baseVersion: 0,
+            },
+          ],
+        });
+        assert.equal((await denied.json())[0].reason, "unsupported");
+      },
+    );
+    app.get(SyncService).registry = fixtures;
+    await verifySync(t, { read, request, first, second, db });
     await t.test(
       "unique registration and concurrent personal workspace constraint",
       async () => {
@@ -137,6 +192,15 @@ test(
           200,
         );
         assert.equal((await request("/me", first.cookie)).status, 401);
+        assert.equal(
+          (
+            await request(
+              "/sync/bootstrap?workspaceId=" + first.workspace.id,
+              first.cookie,
+            )
+          ).status,
+          401,
+        );
         const wrong = { email: a.email, password: randomUUID() };
         assert.equal((await request(login, "", wrong)).status, 401);
         const r = await request(login, "", { email: a.email, password });
