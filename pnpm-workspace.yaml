@@ -16,3 +16,4 @@ minimumReleaseAgeExclude:
 
 overrides:
   "@prisma/config>effect": 3.22.1
+  "workbox-build>glob": 14.0.6

@@ -3,7 +3,8 @@ import { Link } from "react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { authFormSchema } from "@mise/validation";
-import { errorText, request } from "./session";
+import { authenticate } from "./access";
+import { errorText } from "./session";
 
 type Fields = { name?: string | undefined; email: string; password: string };
 export function AuthForm({
@@ -29,7 +30,7 @@ export function AuthForm({
   async function submit(fields: Fields) {
     setMessage("");
     try {
-      await request(
+      await authenticate(
         signup ? "/auth/sign-up/email" : "/auth/sign-in/email",
         fields,
       );
@@ -41,7 +42,7 @@ export function AuthForm({
   async function social() {
     setRedirecting(true);
     try {
-      const result = await request("/auth/sign-in/social", {
+      const result = await authenticate("/auth/sign-in/social", {
         provider: "google",
         callbackURL: "/",
         errorCallbackURL: "/ingresar",

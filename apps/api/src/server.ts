@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { fromNodeHeaders } from "better-auth/node";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { NestFactory } from "@nestjs/core";
 import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -17,33 +20,58 @@ const paths = new Set([
 ]);
 
 export async function createServer() {
-  const app = await NestFactory.create(ServerModule, {
+  const app = await NestFactory.create<NestExpressApplication>(ServerModule, {
     bodyParser: false,
     logger: false,
     abortOnError: false,
   });
   const auth = app.get(AuthService);
+  let until = 0;
+  const counts = new Map<string, number>();
   app.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const path = req.url?.split("?")[0] ?? "";
     res.setHeader("Cache-Control", "no-store");
+    if (/^\/api\/sync\//i.test(path)) {
+      if (Date.now() >= until) {
+        counts.clear();
+        until = Date.now() + 60000;
+      }
+      const ip = req.socket.remoteAddress ?? "unknown";
+      const count = (counts.get(ip) ?? 0) + 1;
+      counts.set(ip, count);
+      if (count > 180) return res.writeHead(429).end();
+    }
+    if (
+      req.method === "POST" &&
+      req.headers.origin !== process.env.BETTER_AUTH_URL
+    )
+      return res.writeHead(403).end();
     if (!path.startsWith("/api/auth/")) return next();
     if (!paths.has(`${req.method} ${path}`)) {
       res.writeHead(404).end();
       return;
     }
-    if (
-      req.method === "POST" &&
-      req.headers.origin !== process.env.BETTER_AUTH_URL
-    ) {
-      res.writeHead(403).end();
-      return;
-    }
     req.headers["x-mise-ip"] = req.socket.remoteAddress ?? "127.0.0.1";
+    if (path === "/api/auth/sign-out" && req.headers["x-mise-context"]) {
+      return auth.auth.api
+        .getSession({ headers: fromNodeHeaders(req.headers) })
+        .then((session) => {
+          if (
+            !session ||
+            createHash("sha256").update(session.session.id).digest("hex") !==
+              req.headers["x-mise-context"]
+          )
+            return void res.writeHead(401).end();
+          return auth.handle(req, res);
+        })
+        .catch(() => res.writeHead(503).end());
+    }
     return auth.handle(req, res);
   });
+  app.useBodyParser("json", { limit: "64kb" });
   const config = new DocumentBuilder()
     .setTitle("Mise")
-    .setVersion("1")
+    .setVersion("2.2")
     .addCookieAuth(
       process.env.BETTER_AUTH_URL?.startsWith("https:")
         ? "__Secure-better-auth.session_token"

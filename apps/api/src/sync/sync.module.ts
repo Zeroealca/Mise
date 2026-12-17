@@ -1,0 +1,119 @@
+import {
+  BadRequestException,
+  HttpException,
+  UnauthorizedException,
+  Body,
+  Controller,
+  Get,
+  Module,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+  HttpCode,
+} from "@nestjs/common";
+import {
+  ApiBody,
+  ApiHeader,
+  ApiResponse,
+  ApiCookieAuth,
+  ApiOkResponse,
+  ApiQuery,
+  ApiGoneResponse,
+  ApiTags,
+} from "@nestjs/swagger";
+import {
+  pullSchema,
+  protocol,
+  pushSchema,
+  scopeSchema,
+  makeSyncDocs,
+} from "@mise/validation";
+import {
+  AuthModule,
+  SessionGuard,
+  type AuthenticatedRequest,
+} from "../auth/auth.module.js";
+import { PrismaModule } from "../database/prisma.module.js";
+import { SyncService } from "./sync.service.js";
+const syncDocs = makeSyncDocs();
+@ApiHeader({ name: "X-Mise-Sync", required: true, description: "Protocolo 2" })
+@ApiHeader({
+  name: "X-Mise-Context",
+  required: true,
+  description: "Contexto obtenido en /api/workspaces/access",
+})
+@ApiResponse({
+  status: 426,
+  description: "Actualiza el cliente antes de sincronizar",
+})
+@ApiResponse({ status: 401, description: "Sesión inválida o sustituida" })
+@ApiResponse({ status: 403, description: "Permisos insuficientes" })
+@ApiResponse({ status: 404, description: "Espacio inaccesible" })
+@ApiTags("Sync")
+@ApiCookieAuth()
+@UseGuards(SessionGuard)
+@Controller("api/sync")
+class SyncController {
+  constructor(private readonly service: SyncService) {}
+  private check(req: AuthenticatedRequest) {
+    if (req.headers["x-mise-sync"] !== String(protocol))
+      throw new HttpException("Actualización requerida", 426);
+    if (req.headers["x-mise-context"] !== req.context)
+      throw new UnauthorizedException();
+  }
+  @Get("bootstrap")
+  @ApiQuery({ name: "workspaceId", type: String })
+  @ApiOkResponse({ schema: syncDocs.page })
+  bootstrap(@Req() req: AuthenticatedRequest, @Query() query: unknown) {
+    this.check(req);
+    const parsed = scopeSchema.safeParse(query);
+    if (!parsed.success) throw new BadRequestException();
+    return this.service.read(req.identity.id, parsed.data.workspaceId);
+  }
+  @Get("pull")
+  @ApiQuery({ name: "workspaceId", type: String })
+  @ApiQuery({ name: "cursor", type: String })
+  @ApiQuery({
+    name: "limit",
+    required: false,
+    type: Number,
+    description: "1–100",
+  })
+  @ApiGoneResponse({ description: "Repetir bootstrap conservando la outbox" })
+  @ApiOkResponse({ schema: syncDocs.page })
+  pull(@Req() req: AuthenticatedRequest, @Query() query: unknown) {
+    this.check(req);
+    const parsed = pullSchema.safeParse(query);
+    if (!parsed.success) throw new BadRequestException();
+    return this.service.read(
+      req.identity.id,
+      parsed.data.workspaceId,
+      parsed.data,
+    );
+  }
+  @Post("push")
+  @HttpCode(200)
+  @ApiBody({
+    schema: syncDocs.push,
+    description:
+      "Hasta 20 operaciones independientes, una por agregado. format 1, entity registrada, create/update/delete/restore. Los datos inválidos reciben rejected con reason",
+  })
+  @ApiOkResponse({ schema: syncDocs.results })
+  push(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
+    this.check(req);
+    const parsed = pushSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException();
+    return this.service.push(
+      req.identity.id,
+      parsed.data.workspaceId,
+      parsed.data.operations,
+    );
+  }
+}
+@Module({
+  imports: [AuthModule, PrismaModule],
+  providers: [SyncService],
+  controllers: [SyncController],
+})
+export class SyncModule {}

@@ -10,5 +10,9 @@
   },
   "scripts": {
     "build": "tsc -b"
+  },
+  "dependencies": {
+    "dexie": "4.4.7",
+    "@mise/validation": "workspace:*"
   }
 }

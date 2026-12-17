@@ -1,42 +1,56 @@
-import { identitySchema, workspaceSchema } from "@mise/validation";
-import type { Identity, Workspace } from "@mise/types";
+import { protocol, accessSchema, type Access } from "@mise/validation";
+import { HttpError } from "@mise/sync";
+export { HttpError as ApiError };
 export type SessionState =
   | { kind: "loading" | "unavailable" }
   | { kind: "guest"; google: boolean }
-  | { kind: "active"; user: Identity; workspace: Workspace };
+  | ({ kind: "active" } & Access);
 
-export class ApiError extends Error {
-  readonly status: number;
-  constructor(status: number) {
-    super();
-    this.status = status;
-  }
-}
-export async function request(path: string, body?: unknown) {
+export async function request(
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  context?: string,
+) {
   const response = await fetch("/api" + path, {
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.any([
+      AbortSignal.timeout(12000),
+      ...(signal ? [signal] : []),
+    ]),
+    headers: {
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(context
+        ? { "X-Mise-Sync": String(protocol), "X-Mise-Context": context }
+        : {}),
+    },
     cache: "no-store",
     ...(body
       ? {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }
       : {}),
   });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) throw new HttpError(response.status);
   return response.json() as Promise<unknown>;
 }
-export async function restore(): Promise<SessionState> {
+export async function restore(
+  signal?: AbortSignal,
+  onGuest?: () => Promise<void>,
+): Promise<SessionState> {
   try {
-    const user = identitySchema.parse(await request("/me"));
-    const workspace = workspaceSchema.parse(
-      await request("/workspaces/personal"),
-    );
-    return { kind: "active", user, workspace };
+    return {
+      kind: "active",
+      ...accessSchema.parse(
+        await request("/workspaces/access", undefined, signal),
+      ),
+    };
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) {
-      const providers = await request("/providers").catch(() => null);
+    if (error instanceof HttpError && error.status === 401) {
+      await onGuest?.();
+      const providers = await request("/providers", undefined, signal).catch(
+        () => null,
+      );
       return {
         kind: "guest",
         google:
@@ -46,6 +60,8 @@ export async function restore(): Promise<SessionState> {
           providers.google === true,
       };
     }
+    if (error instanceof HttpError && [403, 404].includes(error.status))
+      throw error;
     return { kind: "unavailable" };
   }
 }
@@ -56,7 +72,7 @@ export function redirectFor(state: SessionState, path: string) {
   return null;
 }
 export function errorText(error: unknown) {
-  if (error instanceof ApiError) {
+  if (error instanceof HttpError) {
     if (error.status >= 500)
       return "El servidor de Mise no pudo completar la solicitud. Inténtalo de nuevo en unos minutos.";
     if (error.status === 401) return "Correo o contraseña incorrectos.";

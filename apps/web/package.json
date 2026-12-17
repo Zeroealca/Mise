@@ -4,11 +4,12 @@
   "type": "module",
   "scripts": {
     "watch": "vite",
-    "build": "tsc -b ../../packages/validation && vite build",
+    "build": "tsc -b ../../packages/sync && vite build",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@hookform/resolvers": "7.0.18",
+    "@mise/sync": "workspace:*",
     "@mise/types": "workspace:*",
     "@mise/validation": "workspace:*",
     "react": "19.3.1",
@@ -21,7 +22,10 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "playwright-core": "1.66.0",
     "tailwindcss": "4.3.5",
-    "vite": "8.4.4"
+    "vite": "8.4.4",
+    "vite-plugin-pwa": "2.0.0",
+    "workbox-window": "7.4.1"
   }
 }

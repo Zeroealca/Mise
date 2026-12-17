@@ -13,8 +13,9 @@
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "test:offline": "pnpm build && node --test apps/web/test/offline.mjs apps/web/test/f2-browser.mjs",
     "typecheck": "tsc -b && pnpm --filter @mise/web typecheck",
-    "test": "pnpm build && node --import ./apps/api/test/setup.mjs --test apps/*/test/*.test.mjs",
+    "test": "pnpm build && node --import ./apps/api/test/setup.mjs --test apps/*/test/*.test.mjs apps/*/test/f2-audit.mjs",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "postinstall": "pnpm --filter @mise/api exec prisma generate",
@@ -25,6 +26,7 @@
     "eslint": "10.17.0",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.76.0"
+    "typescript-eslint": "8.76.0",
+    "fake-indexeddb": "6.2.9"
   }
 }

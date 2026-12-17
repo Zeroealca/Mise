@@ -1,3 +1,4 @@
+import { protocol } from "@mise/validation";
 import {
   Controller,
   Get,
@@ -75,6 +76,24 @@ class WorkspacesController {
   @ApiOkResponse({ schema: { type: "array", items: schema } })
   list(@Req() req: AuthenticatedRequest) {
     return this.access.list(req.identity.id);
+  }
+  @Get("access")
+  @ApiOkResponse({
+    description:
+      "Usuario, workspace personal vencimiento de sesión, protocol y context de concurrencia sin credenciales",
+  })
+  async accessInfo(@Req() req: AuthenticatedRequest) {
+    return {
+      user: req.identity,
+      workspace: await this.access.require(
+        req.identity.id,
+        "personal",
+        "owner",
+      ),
+      expiresAt: req.expiresAt,
+      protocol,
+      context: req.context,
+    };
   }
   @Get("personal")
   @ApiOkResponse({ schema })

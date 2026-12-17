@@ -79,6 +79,9 @@ model Workspace {
   personalOwnerId String?           @unique @db.Uuid
   personalOwner   User?             @relation(fields: [personalOwnerId], references: [id], onDelete: Cascade)
   members         WorkspaceMember[]
+  syncCursor      BigInt            @default(0)
+  events          SyncEvent[]
+  receipts        SyncReceipt[]
   createdAt       DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
 
@@ -97,4 +100,32 @@ model WorkspaceMember {
   @@id([workspaceId, userId])
   @@index([userId])
   @@map("workspace_members")
+}
+
+model SyncEvent {
+  workspaceId String    @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  cursor      BigInt
+  aggregateId String    @db.Uuid
+  version     Int
+  payload     Json
+  updatedAt   DateTime  @default(now()) @db.Timestamptz(3)
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  @@id([workspaceId, cursor])
+  @@unique([workspaceId, aggregateId, version])
+  @@map("sync_events")
+}
+
+model SyncReceipt {
+  workspaceId String    @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  operationId String    @db.Uuid
+  actorId     String    @db.Uuid
+  fingerprint String
+  result      Json
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@id([workspaceId, operationId])
+  @@map("sync_receipts")
 }

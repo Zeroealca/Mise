@@ -1,3 +1,4 @@
+import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -13,7 +14,34 @@ const apiPort =
 if (!/^\d+$/.test(apiPort) || Number(apiPort) < 1 || Number(apiPort) > 65535)
   throw new Error("Invalid PORT");
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: "prompt",
+      manifest: {
+        name: "Mise",
+        short_name: "Mise",
+        lang: "es",
+        start_url: "/",
+        display: "standalone",
+        theme_color: "#9a3412",
+        background_color: "#fff7ed",
+        icons: [192, 512].map((n) => ({
+          src: "/mise-" + n + ".png",
+          sizes: n + "x" + n,
+          type: "image/png",
+        })),
+      },
+      workbox: {
+        navigateFallback: "index.html",
+        navigateFallbackDenylist: [/^\/api(?:[/?]|$)/i, /^\/health/],
+        globPatterns: ["**/*.{html,css,js}"],
+        cleanupOutdatedCaches: true,
+      },
+    }),
+  ],
+  preview: { proxy: { "/api": { target: `http://127.0.0.1:${apiPort}` } } },
   server: {
     port,
     strictPort: true,

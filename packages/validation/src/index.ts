@@ -39,3 +39,12 @@ export const authFormSchema = (signup: boolean) =>
           message: "Escribe tu nombre (hasta 100 caracteres)",
         });
     });
+export * from "./sync.js";
+export const accessSchema = z.object({
+  user: identitySchema,
+  workspace: workspaceSchema,
+  expiresAt: z.iso.datetime(),
+  protocol: z.number().int().optional(),
+  context: z.string().min(1).optional(),
+});
+export type Access = z.infer<typeof accessSchema>;

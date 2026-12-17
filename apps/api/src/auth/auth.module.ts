@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import {
   Controller,
   Get,
@@ -37,6 +38,31 @@ function createAuth(db: PrismaService) {
   return betterAuth({
     baseURL,
     secret,
+    plugins: [
+      {
+        id: "mise-continuity",
+        async onResponse(response, ctx) {
+          const session = ctx.authCookies.sessionToken.name;
+          const update = response.headers
+            .getSetCookie()
+            .findLast((value) => value.startsWith(session + "="));
+          if (!update) return;
+          const secure = baseURL.startsWith("https:");
+          const name = secure ? "__Host-mise-continuity" : "mise-continuity";
+          const maxAge = update.match(/;\s*Max-Age=(\d+)/i)?.[1];
+          const clearing = update.startsWith(session + "=;") || maxAge === "0";
+          response.headers.append(
+            "Set-Cookie",
+            name +
+              "=" +
+              (clearing ? "" : randomUUID()) +
+              "; Path=/; SameSite=Lax" +
+              (secure ? "; Secure" : "") +
+              (clearing ? "; Max-Age=0" : maxAge ? "; Max-Age=" + maxAge : ""),
+          );
+        },
+      },
+    ],
     trustedOrigins: [baseURL],
     logger: { disabled: true },
     database: prismaAdapter(db, { provider: "postgresql", transaction: true }),
@@ -90,7 +116,11 @@ export class AuthService {
   }
 }
 
-export type AuthenticatedRequest = IncomingMessage & { identity: Identity };
+export type AuthenticatedRequest = IncomingMessage & {
+  identity: Identity;
+  expiresAt: string;
+  context: string;
+};
 @Injectable()
 export class SessionGuard implements CanActivate {
   constructor(private readonly service: AuthService) {}
@@ -102,6 +132,8 @@ export class SessionGuard implements CanActivate {
         throw new ServiceUnavailableException();
       });
     if (!session) throw new UnauthorizedException();
+    req.context = createHash("sha256").update(session.session.id).digest("hex");
+    req.expiresAt = session.session.expiresAt.toISOString();
     req.identity = identitySchema.parse(session.user);
     return true;
   }

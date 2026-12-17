@@ -1,3 +1,4 @@
+import { SyncModule } from "./sync/sync.module.js";
 import { AuthModule } from "./auth/auth.module.js";
 import { WorkspacesModule } from "./workspaces/workspaces.module.js";
 import { Controller, Get, Module } from "@nestjs/common";
@@ -15,5 +16,5 @@ class HealthController {
 @Module({ controllers: [HealthController] })
 export class AppModule {}
 
-@Module({ imports: [AppModule, AuthModule, WorkspacesModule] })
+@Module({ imports: [AppModule, AuthModule, WorkspacesModule, SyncModule] })
 export class ServerModule {}
