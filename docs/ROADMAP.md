@@ -2,12 +2,27 @@
 Cada fase requiere revisión antes de iniciar la siguiente. F0 aprobada por el usuario tras validación local y en GitHub Actions. F1 aprobada funcionalmente por el propietario.
 - [x] F0: scaffold pnpm, apps y packages, TS estricto, lint, format, CI, Docker Compose, .env.example, scripts y README ejecutable. Verificar builds y tests básicos.
 - [x] F1: esquema Prisma, migraciones, Better Auth, Google opcional por env, workspace personal, guards, Swagger. Tests de aislamiento, sesión y registro. Sin credenciales reales.
-- [ ] F2: Dexie, app shell PWA, outbox, bootstrap/push/pull, conflictos, estados de sync y separación por cuenta. Probar dos clientes, pérdida de respuesta, duplicados, concurrencia, borrado, cursor expirado, backend caído, recarga offline. No avanzar si hay pérdida de datos.
-- [ ] F3: CRUD recetas e ingredientes, escalado y unidades, validación, pruebas de dominio y CRUD offline.
+- [x] F2: [cierre técnico](#cierre-definitivo-de-f2) con aceptación manual diferida a F3. Dexie, app shell PWA, outbox, bootstrap/push/pull, conflictos, estados de sync y separación por cuenta. Probar dos clientes, pérdida de respuesta, duplicados, concurrencia, borrado, cursor expirado, backend caído, recarga offline. No avanzar si hay pérdida de datos.
+- [ ] F3: CRUD recetas e ingredientes, escalado y unidades, validación, pruebas de dominio y CRUD offline. Incluye los [diez criterios de aceptación manual](#criterios-de-aceptación-manual-de-f3).
 - [ ] F4: generador con semilla opcional para pruebas, restricciones, detección de inviabilidad, snapshots, calendario, edición y regeneración atómica. Probar bloqueos, reglas globales y fechas locales sin desfases UTC.
 - [ ] F5: compras derivadas, checks, manuales, PDF local y respaldo JSON. Probar cambios de cantidades, unidades incompatibles, kcal desconocidas, PDF offline y restauración validada.
 - [ ] F6: UX responsive, accesibilidad, tema, instalación y actualizaciones PWA, E2E con red interrumpida, seguridad, documentación de deploy. Verificar Vercel/Render/Neon y OAuth con credenciales aportadas por usuario; no desplegar sin autorización.
 - [ ] V2 (fuera de alcance): favoritos ponderados, invitaciones y espacios compartidos.
+
+## Criterios de aceptación manual de F3
+
+Por decisión del propietario del proyecto, la aceptación funcional manual de F2 se difiere a F3 para comprobar la experiencia completa con recetas reales. Ningún criterio se ha ejecutado ni aprobado en este cierre. La [guía manual](../README.md#aceptación-manual-de-f2) queda como referencia.
+
+- [ ] Autenticarse con correo y contraseña y con Google mediante flujos reales.
+- [ ] Alternar entre dos cuentas y comprobar que los datos y pendientes de cada una permanecen aislados.
+- [ ] Instalar la PWA y abrirla desde el dispositivo.
+- [ ] Crear, editar y eliminar recetas sin conexión.
+- [ ] Cerrar y reabrir la aplicación sin red y verificar que persisten los cambios y las bajas.
+- [ ] Con Internet disponible y el backend detenido, abrir la aplicación con acceso local vigente y editar recetas.
+- [ ] Restablecer el servicio o la conexión y comprobar la recuperación y sincronización automáticas sin intervención.
+- [ ] Verificar que las operaciones pendientes sobreviven a reinicios y cambios de cuenta y se aplican una sola vez.
+- [ ] Editar una misma receta en dos dispositivos, revisar ambas versiones y resolver el conflicto explícitamente. Verificar el resultado en ambos.
+- [ ] Cerrar sesión con y sin conexión, comprobar el bloqueo local y la conservación de pendientes y verificar el cierre remoto al recuperar la red.
 
 ## Evidencia F0 · 2026-12-15
 
@@ -53,6 +68,8 @@ Cada fase requiere revisión antes de iniciar la siguiente. F0 aprobada por el u
 - El [CI del cierre documental](https://github.com/Zeroealca/Mise/actions/runs/49697255982) de `42ea0a3` pasó en main antes de iniciar F2.
 
 ## Evidencia F2 · implementación local en revisión
+
+Las entradas de F2 se conservan en orden cronológico. Los pendientes reflejan cada corte. Consulta el [estado final](#cierre-definitivo-de-f2) para las decisiones vigentes.
 
 - Copia limpia, Node 24.14.0 y pnpm 11.21.0. Pasaron instalación congelada, formato, lint, typecheck, build y auditoría sin vulnerabilidades conocidas. `git diff --check` correcto. Se fijó glob 14.0.6 solo para workbox-build tras cuatro avisos moderados de glob y minimatch. Reevaluar la excepción cuando Workbox actualice su dependencia.
 - PostgreSQL 17 temporal en mise_test. Migraciones de identidad y sincronización aplicadas desde cero, Prisma diff sin diferencias. `pnpm test` pasó 22/22 sin omisiones. Incluye las regresiones F0 y F1, snapshot concurrente, paginación, eventos y recibos, autorización, idempotencia tras perder la respuesta, bajas, conflictos, rollback por cuota, migración Dexie, coordinación y recuperación del cursor. Sin cambios en Neon.
@@ -101,3 +118,12 @@ El 16 de diciembre de 2026 el propietario aprobó F2 para el MVP con las observa
 - Sin confirmación de la ventana de recuperación de Neon. Respaldo lógico directo con pg_dump 17.12 en formato personalizado fuera del repositorio, directorio 0700 y archivo 0600. pg_restore verificó el listado y restauró sin propietarios ni permisos en PostgreSQL 17 local aislado sin red. Se verificaron las huellas, el SQL de sync y el rollback de escrituras sintéticas en esa copia. Se corrigió la omisión de payload en la sonda local.
 - Prisma sin diferencias frente a F1, solo sync pendiente, sin otras consultas activas ni bloqueos observados sobre workspaces. Una ejecución de prisma migrate deploy por DIRECT_URL aplicó exclusivamente 20261216000000_sync en 4,7 s de CLI. Migrate status al día y migrate diff sin diferencias frente a F2. Ambas migraciones finalizadas con sus checksums esperados.
 - Lecturas directa y agrupada confirmaron conteos y huellas SHA-256 preservados de las seis tablas de F1, propietarios y membresías, trigger y función sin cambios, 17 índices válidos y siete FK validadas, incluidos los 14 índices y cinco FK originales. Todos los syncCursor en cero y ambas tablas nuevas vacías. Sin pruebas automatizadas en Neon. Pendientes [aceptación manual](../README.md#aceptación-manual-de-f2) y CI remoto. F3 sin iniciar.
+
+## Cierre definitivo de F2
+
+El 17 de diciembre de 2026 se cerró técnicamente F2 en main con autorización del propietario y las observaciones no bloqueantes de [F2.2](VERIFY-F2.2.md). Se conservan la [auditoría inicial](AUDIT-F2.md), la [reauditoría](REAUDIT-F2.md) y los pendientes de F6. La migración de Neon quedó verificada el día anterior. El respaldo privado permanece fuera del repositorio.
+
+- El [CI inicial](https://github.com/Zeroealca/Mise/actions/runs/50062108408) de `3b60562` falló al solicitar un Web Lock inmediatamente después de cerrar la pestaña que lo retenía. En `9abb5fa` la prueba espera hasta cinco segundos a observar su liberación y comprueba que puede adquirirlo. Se mantienen todos los controles.
+- [CI de la corrección](https://github.com/Zeroealca/Mise/actions/runs/50068767173) en main. Pasaron instalación congelada, formato, lint, tipos, compilación, 41/41 pruebas con PostgreSQL aislado y 2/2 offline en Chrome, sin omisiones. GitHub avisó de la transición de Node 20 a 24 en `pnpm/action-setup@v4`.
+- En local pasaron formato, lint, tipos, compilación, `git diff --check` y `pnpm audit` sin vulnerabilidades conocidas. Con acceso a loopback, 27 pruebas pasaron y cinco grupos quedaron para CI por requerir base aislada. Chrome 159 pasó 2/2. La revisión de los 47 archivos de F2 no detectó secretos locales, respaldos, temporales ni datos personales en su contenido.
+- **Aceptación funcional manual diferida por decisión del propietario del proyecto.** Queda sin ejecutar y sin aprobar hasta F3. F3 sigue sin iniciar y requiere instrucciones específicas.

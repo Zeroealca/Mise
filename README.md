@@ -1,6 +1,6 @@
 # Mise — Todo en su lugar
 
-F1 aprobada. F2 aprobada técnicamente para el MVP tras [F2.1](docs/REAUDIT-F2.md) y [F2.2](docs/VERIFY-F2.2.md). Siguen pendientes la aceptación funcional y el CI remoto. La migración autorizada `20261216000000_sync` sigue pendiente en Neon. Espera su verificación antes de iniciar la aceptación con esa base.
+F1 aprobada. [F2 cerrada técnicamente](docs/ROADMAP.md#cierre-definitivo-de-f2) con observaciones no bloqueantes. La migración de sincronización en Neon se completó y verificó el 16 de diciembre de 2026. El propietario difirió la aceptación funcional manual a F3, aún sin iniciar.
 
 ## Desarrollo con Neon sin Docker
 
@@ -65,6 +65,8 @@ El runner de `pnpm test` sustituye ambas URL antes de cargar las pruebas. Sin TE
 
 ## Aceptación manual de F2
 
+Guía diferida a F3 por decisión del propietario. Los [criterios de aceptación](docs/ROADMAP.md#criterios-de-aceptación-manual-de-f3) siguen pendientes.
+
 Usa Chrome en un perfil persistente dedicado, con dos cuentas propias distintas y el mismo origen `http://localhost:5173`. No borres datos del sitio. No copies cookies, respuestas privadas ni códigos OAuth. Ningún paso requiere Docker.
 
 ### Sesiones y sincronización con pnpm dev
@@ -80,7 +82,7 @@ Detén `pnpm dev` con Ctrl+C. Ejecuta `pnpm build` y luego `pnpm --filter @mise/
 
 1. Entra con red y espera «Sincronizado». En Aplicación de DevTools comprueba el manifiesto y el worker activo. Recarga para que controle la página. En Cache Storage verifica que no se guardan respuestas de /api. Instala Mise desde el menú del navegador y ábrela en su propia ventana.
 2. Desconecta el equipo de la red, recarga y comprueba el saludo local. Cierra todas las ventanas de Mise, vuelve a abrir la instalación aún sin red y verifica la misma cuenta mientras siga vigente el acceso. El modo Offline de una pestaña puede perderse al cerrarla.
-3. Reconecta Internet y espera la sincronización. Detén solo la API con Ctrl+C en su terminal. Recarga manteniendo la vista previa activa. Debe abrir la cuenta local y avisar de la indisponibilidad. Reinicia `pnpm --filter @mise/api start`, recupera el foco y pulsa «Sincronizar ahora». Comprueba que vuelve a «Sincronizado».
+3. Reconecta Internet y espera la sincronización. Detén solo la API con Ctrl+C en su terminal. Recarga manteniendo la vista previa activa. Debe abrir la cuenta local y avisar de la indisponibilidad. Reinicia `pnpm --filter @mise/api start`, recupera el foco y comprueba que vuelve automáticamente a «Sincronizado». Registra si fue necesario intervenir.
 4. Sin red, cierra sesión y confirma si aparece un aviso. La vista privada debe quedar bloqueada en todas las pestañas incluso después de reabrir. Recupera la red y reabre para completar la salida remota. Comprueba que pide iniciar sesión.
 
 ### Pendientes que requieren F3
