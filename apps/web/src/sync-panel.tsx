@@ -1,7 +1,9 @@
-import { useEffect, useState, useRef } from "react";
+import { recipeErrors, explain } from "./recipe-errors";
+import { lazy, Suspense, useEffect, useState, useRef } from "react";
 import {
   Engine,
   StaleResolution,
+  type References,
   type Revision,
   LocalStore,
   liveQuery,
@@ -9,10 +11,17 @@ import {
   storageMessage,
   type State,
 } from "@mise/sync";
-import type { Access } from "@mise/validation";
+import {
+  recipeSchema,
+  ingredientSchema,
+  categories,
+  units,
+  type Access,
+} from "@mise/validation";
 import { allowed, grants, type Denial } from "./access";
 import { request } from "./session";
 
+const Cookbook = lazy(() => import("./recipes"));
 const labels: Record<State, string> = {
   changed: "Cambio de cuenta",
   forbidden: "Acceso prohibido",
@@ -36,12 +45,17 @@ export function SyncPanel({
 }: {
   account: Access;
   stop: { current: () => void };
-  logout: (db: LocalStore, count: number | null) => Promise<void>;
+  logout: (
+    db: LocalStore,
+    count: number | null,
+    dirty: boolean,
+  ) => Promise<void>;
 
   onChange: () => void;
   onInvalid: (reason: Denial) => void;
 }) {
   const reasons: Record<string, string> = {
+    ...recipeErrors,
     "invalid-data": "Los datos no son válidos.",
     "invalid-version": "La versión no es válida.",
     "too-large": "La operación supera el tamaño permitido.",
@@ -54,13 +68,16 @@ export function SyncPanel({
   };
   const [db] = useState(() => new LocalStore(account));
   const [state, setState] = useState<State>("busy");
+  const [dirty, setDirty] = useState(false);
   const [warning, setWarning] = useState("");
   const [pending, setPending] = useState<number | null>(null);
-  const [copies, setCopies] = useState<string[]>([]);
+  const [copyCount, setCopyCount] = useState(0);
   const [issues, setIssues] = useState<
     (Revision & {
       id: string;
       local: string;
+      hasPayload: boolean;
+      entity: string;
       remote: string;
       status: string;
       deleted: boolean;
@@ -82,8 +99,44 @@ export function SyncPanel({
         .anyOf(["conflict", "rejected", "incompatible"])
         .limit(20)
         .toArray();
-      const display = (value: unknown) =>
-        value ? JSON.stringify(value) : "Eliminado";
+      const names = new Map<string, string>();
+      if (entries.length) {
+        const blocked = await db.blockedIngredients();
+        for (const row of await db.visible()) {
+          if (row.entity === "ingredient" && !blocked.has(row.aggregateId))
+            names.set(row.aggregateId, String(row.payload?.name));
+        }
+      }
+      const display = (value: unknown, refs?: References) => {
+        if (!value) return "Eliminado";
+        const item = ingredientSchema.safeParse(value);
+        if (item.success) return item.data.name;
+        const recipe = recipeSchema.safeParse(value);
+        if (!recipe.success) return JSON.stringify(value);
+        const r = recipe.data;
+        return [
+          r.name,
+          r.categories.map((c) => categories[c]).join(", "),
+          r.portions + " porciones",
+          r.calories === null
+            ? "Sin kcal indicadas"
+            : r.calories + " kcal por persona",
+          ...r.ingredients.map((i) =>
+            [
+              names.get(i.ingredientId) ??
+                (refs?.[i.id]?.ingredientId === i.ingredientId
+                  ? refs[i.id]!.name + " (no disponible)"
+                  : i.ingredientId),
+              i.quantity,
+              units[i.unit],
+              i.note,
+            ]
+              .filter(Boolean)
+              .join(" "),
+          ),
+          ...r.steps.map((s) => s.position + 1 + ". " + s.instruction),
+        ].join("\n");
+      };
       const issues = await Promise.all(
         entries
           .filter((e) => e.state !== "pending")
@@ -98,23 +151,28 @@ export function SyncPanel({
               remoteVersion: remote?.version ?? 0,
               operationId: e.op.operationId,
               status: e.state,
-              local: display(draft ? draft.payload : e.op.payload),
+              entity: e.op.entity,
+              hasPayload: !!draft?.payload,
+              local: display(
+                draft ? draft.payload : e.op.payload,
+                draft?.references,
+              ),
               deleted: !!remote?.deletedAt,
               reason: e.result?.reason ?? "",
-              remote: remote ? display(remote.payload) : "Sin datos",
+              remote: remote
+                ? display(remote.payload)
+                : "No existe una versión en el servidor.",
             };
           }),
       );
       return {
         issues,
         count,
-        copies: (await db.recovery.limit(20).toArray()).map((row) =>
-          JSON.stringify(row),
-        ),
+        copyCount: await db.recovery.count(),
       };
     }).subscribe({
-      next: ({ issues, count, copies }) => {
-        setCopies(copies);
+      next: ({ issues, count, copyCount }) => {
+        setCopyCount(copyCount);
         setPending(count);
         setIssues(issues);
       },
@@ -168,20 +226,11 @@ export function SyncPanel({
         </strong>
         <p>Pendientes: {pending ?? "…"}</p>
       </div>
+      <Suspense fallback={<p>Cargando recetario…</p>}>
+        <Cookbook db={db} report={setDirty} />
+      </Suspense>
       {warning && <p role="alert">{warning}</p>}
-      {copies.length > 0 && (
-        <details>
-          <summary>
-            Copias locales sin enviar. Revisa el contenido antes de volver a
-            editar.
-          </summary>
-          {copies.map((copy, index) => (
-            <pre className="whitespace-pre-wrap break-all" key={index}>
-              {copy}
-            </pre>
-          ))}
-        </details>
-      )}
+      {copyCount > 0 && <RecoveryArchive db={db} count={copyCount} />}
       {issues.length > 0 && <h3>Conflictos pendientes o cambios rechazados</h3>}
       {issues.map((i) => (
         <section key={i.id} className="grid gap-2">
@@ -192,44 +241,72 @@ export function SyncPanel({
                 ? "Operación incompatible. Conserva los datos del navegador hasta disponer de una versión compatible."
                 : "Rechazado"}
           </strong>
-          <p>Local: {i.local}</p>
-          <p>Servidor: {i.remote}</p>
+          <p className="whitespace-pre-wrap">Local: {i.local}</p>
+          <p className="whitespace-pre-wrap">Servidor: {i.remote}</p>
           {i.reason && (
             <p>{reasons[i.reason] ?? "Revisa los datos de la operación."}</p>
           )}
+          {i.status === "rejected" && !i.remoteVersion && i.hasPayload && (
+            <p>
+              {i.entity === "recipe"
+                ? "Edita la receta en el recetario y guarda las correcciones. Después elige «Conservar mi edición» para volver a enviarla."
+                : "Corrige el nombre en Ingredientes o reemplaza el ingrediente en las recetas vinculadas antes de descartar el alta."}
+            </p>
+          )}
           {i.status !== "incompatible" &&
-            (["local", "remote"] as const).map((choice) => (
-              <button
-                key={choice}
-                onClick={() => {
-                  if (
-                    confirm(
-                      "¿Resolver todas las ediciones pendientes de este elemento?",
-                    )
-                  )
-                    void db
-                      .resolve(
-                        i.id,
-                        choice === "local" && i.deleted ? "restore" : choice,
-                        i,
+            (["local", i.remoteVersion ? "remote" : "discard"] as const)
+              .filter(
+                (choice) =>
+                  choice !== "local" ||
+                  i.hasPayload ||
+                  (!i.deleted && i.remoteVersion > 0),
+              )
+              .map((choice) => (
+                <button
+                  key={choice}
+                  onClick={() => {
+                    if (
+                      allowed(account) &&
+                      confirm(
+                        choice === "discard"
+                          ? "¿Descartar «" +
+                              i.local.split("\n")[0] +
+                              "»? Se eliminarán la única copia local activa y todos sus cambios pendientes. No existe una versión en el servidor. Quedará una copia de recuperación sin enviar." +
+                              (i.entity === "ingredient"
+                                ? " Las recetas vinculadas conservarán sus líneas y necesitarán un reemplazo."
+                                : "")
+                          : "¿Resolver todas las ediciones pendientes de este elemento?",
                       )
-                      .then(() => retry.current())
-                      .catch((e) =>
-                        setWarning(
-                          e instanceof StaleResolution
-                            ? "El elemento cambió. Revisa ambas versiones otra vez."
-                            : storageMessage(e),
-                        ),
-                      );
-                }}
-              >
-                {choice === "local"
-                  ? i.deleted
-                    ? "Restaurar explícitamente"
-                    : "Conservar mi edición"
-                  : "Aceptar versión del servidor"}
-              </button>
-            ))}
+                    )
+                      void db
+                        .resolve(
+                          i.id,
+                          choice === "local" && i.deleted ? "restore" : choice,
+                          i,
+                        )
+                        .then(() => retry.current())
+                        .catch((e) =>
+                          setWarning(
+                            e instanceof StaleResolution
+                              ? "El elemento cambió. Revisa ambas versiones otra vez."
+                              : explain(e),
+                          ),
+                        );
+                  }}
+                >
+                  {choice === "local"
+                    ? i.deleted
+                      ? "Restaurar explícitamente"
+                      : "Conservar mi edición"
+                    : choice === "discard"
+                      ? i.entity === "recipe"
+                        ? "Descartar receta local"
+                        : "Descartar ingrediente local"
+                      : i.deleted
+                        ? "Aceptar eliminación remota"
+                        : "Aceptar versión del servidor"}
+                </button>
+              ))}
         </section>
       ))}
       <button
@@ -242,7 +319,68 @@ export function SyncPanel({
       >
         Sincronizar ahora
       </button>
-      <button onClick={() => logout(db, pending)}>Cerrar sesión</button>
+      <button onClick={() => logout(db, pending, dirty)}>Cerrar sesión</button>
     </div>
   );
+}
+
+const pageSize = 20;
+
+function RecoveryArchive({ db, count }: { db: LocalStore; count: number }) {
+  const [page, setPage] = useState(0);
+  const [open, setOpen] = useState(false);
+  const pages = Math.ceil(count / pageSize);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        Copias locales sin enviar ({count}). Revisa el contenido antes de volver
+        a editar.
+      </summary>
+      {open && (
+        <>
+          {pages > 1 && (
+            <div className="grid gap-2">
+              <p role="status">
+                Página {page + 1} de {pages}
+              </p>
+              <button disabled={page === 0} onClick={() => setPage(page - 1)}>
+                Página anterior
+              </button>
+              <button
+                disabled={page + 1 >= pages}
+                onClick={() => setPage(page + 1)}
+              >
+                Siguiente página
+              </button>
+            </div>
+          )}
+          <RecoveryPage key={page} db={db} page={page} />
+        </>
+      )}
+    </details>
+  );
+}
+
+function RecoveryPage({ db, page }: { db: LocalStore; page: number }) {
+  const [copies, setCopies] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    // Recovery is append-only and ordered by its auto-incrementing primary key.
+    const sub = liveQuery(() =>
+      db.recovery
+        .offset(page * pageSize)
+        .limit(pageSize)
+        .toArray(),
+    ).subscribe({
+      next: (rows) => setCopies(rows.map((row) => JSON.stringify(row))),
+      error: (e) => setError(storageMessage(e)),
+    });
+    return () => sub.unsubscribe();
+  }, [db, page]);
+  if (error) return <p role="alert">{error}</p>;
+  return copies.map((copy, index) => (
+    <pre className="whitespace-pre-wrap break-all" key={index}>
+      {copy}
+    </pre>
+  ));
 }

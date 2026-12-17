@@ -23,3 +23,41 @@
 .secondary {
   @apply border border-current bg-transparent text-inherit hover:bg-orange-500/10;
 }
+.book {
+  @apply grid min-w-0 gap-4 border-y border-stone-300 py-5 dark:border-stone-700;
+}
+.book h2 {
+  @apply m-0 font-serif text-3xl;
+}
+.book h3 {
+  @apply mt-3 text-xl font-semibold;
+}
+.book article {
+  @apply grid min-w-0 gap-3 rounded-2xl bg-orange-50 p-3 dark:bg-stone-800;
+}
+.book label {
+  min-width: 0;
+}
+.book select,
+.book textarea {
+  @apply mt-1 block w-full rounded-xl border border-stone-500 bg-white p-3 dark:bg-stone-900;
+}
+.book .secondary {
+  @apply px-2;
+}
+main:has(.book) {
+  @apply content-start p-3 sm:p-6;
+}
+main:has(.book) > div {
+  @apply mt-4 max-w-2xl p-4 sm:p-7;
+}
+main:has(.book) > svg,
+main:has(.book) > p {
+  display: none;
+}
+main:has(.book) h1 {
+  @apply text-4xl;
+}
+main:has(.book) section > h2:first-child {
+  @apply mb-1 text-xl;
+}

@@ -213,19 +213,21 @@ function Account() {
       document.removeEventListener("visibilitychange", resume);
     };
   }, [state]);
-  async function logout(db: LocalStore, count: number | null) {
+  async function logout(db: LocalStore, count: number | null, dirty: boolean) {
     if (state.kind !== "active" || scope(state) !== scope(db.account)) return;
-    if (
-      count !== 0 &&
-      !confirm(
+    const warnings = [];
+    if (dirty)
+      warnings.push("Se descartarán los cambios sin guardar del formulario.");
+    if (count !== 0)
+      warnings.push(
         (count === null
           ? "Puede haber cambios pendientes."
           : count === 1
             ? "Queda 1 cambio pendiente."
             : "Quedan " + count + " cambios pendientes.") +
-          " Tus cambios se conservarán en este dispositivo. ¿Cerrar sesión?",
-      )
-    )
+          " Los cambios ya guardados se conservarán en este dispositivo.",
+      );
+    if (warnings.length && !confirm([...warnings, "¿Cerrar sesión?"].join(" ")))
       return;
     await deny("closing");
   }

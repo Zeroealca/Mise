@@ -1,5 +1,7 @@
 import { Dexie, liveQuery, type Table } from "dexie";
 import {
+  ingredientSchema,
+  recipeSchema,
   canonical,
   operationSchema,
   entities,
@@ -29,7 +31,11 @@ export type EditContext = Readonly<{
   remoteVersion: number;
   draftId: string | null;
 }>;
+// Device-only labels. Never modify the serialized intent of an operation.
+export type References = Record<string, { ingredientId: string; name: string }>;
 type Draft = {
+  references?: References;
+  updatedAt?: string;
   draftId: string;
   entity: string;
   aggregateId: string;
@@ -141,6 +147,61 @@ export class LocalStore extends Dexie {
         }
       });
   }
+  async blockedIngredients() {
+    const entries = await this.outbox
+      .where("state")
+      .anyOf(["rejected", "conflict", "incompatible"])
+      .toArray();
+    return new Set(
+      entries
+        .filter((e) => e.op.entity === "ingredient" && e.op.type === "create")
+        .map((e) => e.op.aggregateId),
+    );
+  }
+  // Use the line UUID as key, even when several lines use the same ingredient.
+  // A known name is display-only. Writes also require a valid local reference.
+  private async captureReferences(payload: Payload, blocked?: Set<string>) {
+    const references: References = {};
+    for (const { id, ingredientId } of recipeSchema.parse(payload)
+      .ingredients) {
+      const item = await this.read(ingredientId);
+      const parsed = ingredientSchema.safeParse(item?.payload);
+      if (
+        item?.entity !== "ingredient" ||
+        !parsed.success ||
+        blocked?.has(ingredientId)
+      ) {
+        if (blocked) throw new Error("missing-ingredient");
+        continue;
+      }
+      references[id] = { ingredientId, name: parsed.data.name };
+    }
+    return references;
+  }
+  // Preserve pre-F3.1 drafts before a pull, reset or explicit decision
+  // removes the only catalog entry they could still resolve.
+  private async preserveReferences() {
+    if (this.registry !== entities) return;
+    for (const draft of await this.drafts.toArray()) {
+      if (draft.entity !== "recipe" || draft.references || !draft.payload)
+        continue;
+      const result = recipeSchema.safeParse(draft.payload);
+      if (!result.success) continue;
+      const references = await this.captureReferences(result.data);
+      await this.drafts.update(draft.aggregateId, { references });
+    }
+  }
+  visible() {
+    return this.transaction("r", this.remote, this.drafts, async () => {
+      const rows = new Map<string, SyncRecord | Draft>();
+      for (const row of [
+        ...(await this.remote.toArray()),
+        ...(await this.drafts.toArray()),
+      ])
+        rows.set(row.aggregateId, row);
+      return [...rows.values()].filter((row) => row.payload);
+    });
+  }
   read(id: string) {
     return this.transaction(
       "r",
@@ -160,15 +221,22 @@ export class LocalStore extends Dexie {
       deleted: false,
     };
   }
-  async edit(
-    id: string,
-  ): Promise<{ context: EditContext; payload: Payload | null }> {
+  async edit(id: string): Promise<{
+    context: EditContext;
+    payload: Payload | null;
+    references?: References;
+  }> {
     return this.transaction("r", this.drafts, this.remote, async () => {
       const draft = await this.drafts.get(id),
         remote = await this.remote.get(id);
       const row = draft ?? remote;
       if (!row) throw new Error("Missing aggregate");
       if (draft && !draft.draftId) throw new Error("Incompatible draft");
+      const references =
+        draft?.references ??
+        (this.registry === entities && row.entity === "recipe" && row.payload
+          ? await this.captureReferences(row.payload)
+          : undefined);
       return {
         context: {
           scope: scope(this.account),
@@ -179,6 +247,7 @@ export class LocalStore extends Dexie {
           remoteVersion: remote?.version ?? 0,
           draftId: draft?.draftId ?? null,
         },
+        ...(references ? { references } : {}),
         payload: row.payload,
       };
     });
@@ -211,7 +280,37 @@ export class LocalStore extends Dexie {
       .first();
     if (dependency?.state === "incompatible")
       throw new Error("Incompatible chain");
+    if (entity === "ingredient" && this.registry === entities) {
+      const rows = await this.visible();
+      if (
+        payload &&
+        rows.some(
+          (r) =>
+            r.entity === "ingredient" &&
+            r.aggregateId !== aggregateId &&
+            r.payload?.normalizedName === payload.normalizedName,
+        )
+      )
+        throw new Error("duplicate");
+      if (
+        !payload &&
+        rows.some(
+          (r) =>
+            r.entity === "recipe" &&
+            recipeSchema
+              .parse(r.payload)
+              .ingredients.some((i) => i.ingredientId === aggregateId),
+        )
+      )
+        throw new Error("in-use");
+    }
+    const references =
+      entity === "recipe" && payload && this.registry === entities
+        ? await this.captureReferences(payload, await this.blockedIngredients())
+        : undefined;
     await this.drafts.put({
+      ...(references ? { references } : {}),
+      updatedAt: new Date().toISOString(),
       draftId: op.operationId,
       entity,
       aggregateId: op.aggregateId,
@@ -265,7 +364,7 @@ export class LocalStore extends Dexie {
   // Resolution supersedes the chain only after explicit confirmation of both revisions.
   resolve(
     id: string,
-    choice: "local" | "remote" | "restore",
+    choice: "local" | "remote" | "restore" | "discard",
     seen: Revision,
     corrected?: Payload,
   ) {
@@ -287,11 +386,23 @@ export class LocalStore extends Dexie {
         throw new StaleResolution();
       const payload = corrected ?? draft.payload;
       const deleted = !!remote?.deletedAt;
-      if (choice !== "remote" && deleted !== (choice === "restore"))
+      if ((choice === "remote" && !remote) || (choice === "discard" && remote))
+        throw new StaleResolution();
+      const replace = choice === "local" || choice === "restore";
+      if (!replace && draft.entity === "ingredient")
+        await this.preserveReferences();
+      if (choice === "discard") {
+        await this.recovery.add({
+          aggregateId: id,
+          payload: draft.payload,
+          original: { draft, chain: await entries.clone().toArray() },
+        });
+      }
+      if (replace && deleted !== (choice === "restore"))
         throw new Error("Explicit restore required");
       await entries.delete();
       await this.drafts.delete(id);
-      if (choice !== "remote")
+      if (replace)
         await this.append(
           {
             scope: scope(this.account),
@@ -401,18 +512,35 @@ export class LocalStore extends Dexie {
       await this.remote.put(row);
   }
   applyPage(page: SyncPage, reset: boolean, signal?: AbortSignal) {
-    return this.transaction("rw", this.remote, this.meta, async () => {
-      signal?.throwIfAborted();
-      if (reset) await this.remote.clear();
-      for (const row of page.records) await this.merge(row);
-      await this.meta.put(page.nextCursor, "cursor");
-      signal?.throwIfAborted();
-    });
+    return this.transaction(
+      "rw",
+      this.remote,
+      this.meta,
+      this.drafts,
+      async () => {
+        signal?.throwIfAborted();
+        if (
+          reset ||
+          page.records.some((r) => r.entity === "ingredient" && r.deletedAt)
+        )
+          await this.preserveReferences();
+        if (reset) await this.remote.clear();
+        for (const row of page.records) await this.merge(row);
+        await this.meta.put(page.nextCursor, "cursor");
+        signal?.throwIfAborted();
+      },
+    );
   }
   acknowledge(batch: Entry[], results: SyncResult[], signal?: AbortSignal) {
     return this.transaction("rw", this.tables, async () => {
       signal?.throwIfAborted();
       if (results.length !== batch.length) throw new Error("Missing receipts");
+      if (
+        results.some(
+          (r) => r.record?.entity === "ingredient" && r.record.deletedAt,
+        )
+      )
+        await this.preserveReferences();
       for (const [i, { op, seq }] of batch.entries()) {
         const r = results[i];
         if (
