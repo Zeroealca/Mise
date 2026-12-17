@@ -178,6 +178,13 @@ test(
       console.log("after validation isolated");
       delay = false;
       await p.getByText("Sincronizado", { exact: true }).waitFor();
+      const started = performance.now();
+      const checkpoint = (phase) =>
+        console.log(
+          phase,
+          Math.round(performance.now() - started),
+          "ms since identity check",
+        );
       const tab = await ctx.newPage();
       await tab.goto(url);
       await tab.evaluate(() => {
@@ -211,6 +218,7 @@ test(
         ),
         true,
       );
+      checkpoint("Web Lock reacquired");
       for (failure of [502, 503, 504]) {
         await p.reload();
         await p.getByText("Hola, Luis").waitFor();
@@ -218,12 +226,14 @@ test(
         assert.equal(await p.evaluate(() => navigator.onLine), true);
       }
       failure = 0;
+      checkpoint("502/503/504 handled");
       hang = true;
       await p.reload();
       await p.getByText("Hola, Luis").waitFor();
       await p
         .getByText("Servidor temporalmente no disponible")
         .waitFor({ timeout: 15500 });
+      checkpoint("Access timeout observed");
       hang = false;
       await p.getByText("Sincronizar ahora").click();
       await p.getByText("Sincronizado", { exact: true }).waitFor();
