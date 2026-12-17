@@ -3,7 +3,7 @@ Cada fase requiere revisión antes de iniciar la siguiente. F0 aprobada por el u
 - [x] F0: scaffold pnpm, apps y packages, TS estricto, lint, format, CI, Docker Compose, .env.example, scripts y README ejecutable. Verificar builds y tests básicos.
 - [x] F1: esquema Prisma, migraciones, Better Auth, Google opcional por env, workspace personal, guards, Swagger. Tests de aislamiento, sesión y registro. Sin credenciales reales.
 - [x] F2: [cierre técnico](#cierre-definitivo-de-f2) con aceptación manual diferida a F4. Dexie, app shell PWA, outbox, bootstrap/push/pull, conflictos, estados de sync y separación por cuenta. Probar dos clientes, pérdida de respuesta, duplicados, concurrencia, borrado, cursor expirado, backend caído, recarga offline. No avanzar si hay pérdida de datos.
-- [ ] F3: CRUD recetas e ingredientes, escalado y unidades, validación, pruebas de dominio y CRUD offline. Incluye los [diez criterios de aceptación manual](#criterios-de-aceptación-manual-de-f3).
+- [x] F3: [cerrada técnicamente](#cierre-técnico-de-f3). F3.1 completada. Los [diez criterios de aceptación manual](#criterios-de-aceptación-manual-de-f3) y los recorridos adicionales se difieren a F4.
 - [ ] F4: generador con semilla opcional para pruebas, restricciones, detección de inviabilidad, snapshots, calendario, edición y regeneración atómica. Probar bloqueos, reglas globales y fechas locales sin desfases UTC.
 - [ ] F5: compras derivadas, checks, manuales, PDF local y respaldo JSON. Probar cambios de cantidades, unidades incompatibles, kcal desconocidas, PDF offline y restauración validada.
 - [ ] F6: UX responsive, accesibilidad, tema, instalación y actualizaciones PWA, E2E con red interrumpida, seguridad, documentación de deploy. Verificar Vercel/Render/Neon y OAuth con credenciales aportadas por usuario; no desplegar sin autorización.
@@ -167,3 +167,7 @@ Correcciones locales de F3-01 a F3-04 listas para verificación. Se conserva el 
 ## Migración de F3 · 17 de diciembre de 2026
 
 [Verificación focalizada aprobada](VERIFY-F3.1.md#11-verificación-focalizada) y [migración de desarrollo verificada](F3.md#migración-verificada-en-neon). F3.1 completada. La aceptación funcional del propietario se difiere a F4 con los diez criterios originales y cinco recorridos adicionales pendientes.
+
+## Cierre técnico de F3
+
+17 de diciembre de 2026. **F3 cerrada técnicamente y F3.1 completada.** [GitHub Actions de main](https://github.com/Zeroealca/Mise/actions/runs/50155150840) aprobó ad02b7a con 54/54 pruebas y 2/2 offline, sin omisiones. Migración de recetas verificada en Neon y respaldo privado conservado. La aceptación funcional manual queda diferida a F4. Ningún recorrido del propietario figura como ejecutado o aprobado. F4 está preparada para iniciar y todavía sin implementar.

@@ -1,6 +1,6 @@
 # Mise — Todo en su lugar
 
-El recetario F3 y la recuperación F3.1 cuentan con [verificación técnica favorable](docs/VERIFY-F3.1.md). Neon de desarrollo tiene las tres migraciones aplicadas y verificadas. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación manual de F2 y F3 se difiere a F4. Consulta el [estado del proyecto](docs/ROADMAP.md).
+[F3 cerrada técnicamente](docs/ROADMAP.md#cierre-técnico-de-f3) y [F3.1 completada](docs/VERIFY-F3.1.md). Neon de desarrollo tiene las tres migraciones aplicadas y verificadas. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación manual de F2 y F3 se difiere a F4. Consulta el [estado del proyecto](docs/ROADMAP.md).
 
 ## Desarrollo con Neon sin Docker
 
