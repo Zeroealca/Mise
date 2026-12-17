@@ -11,3 +11,11 @@
 - Inicio con comidas del día, Recetas, Planes (historial), Compras, Ajustes. Español, mobile-first, tema claro/oscuro. Exportar respaldo JSON versionado e importar con validación y vista previa.
 ## V2
 Favoritos con ponderación configurable sin romper restricciones; invitaciones por código revocable, de un uso y con caducidad; workspaces compartidos, inventario y presupuesto. Sin correo transaccional.
+
+## Recetario de F3
+
+El recetario y el catálogo se consultan en el espacio activo. La receta requiere al menos un ingrediente y un paso. Desayuno, Almuerzo y Merienda se pueden combinar. Las porciones base son enteros positivos. Las kcal por persona pueden quedar vacías. Cambiar las porciones en el detalle solo modifica la vista.
+
+Una línea lleva cantidad positiva decimal o fraccionaria, unidad y nota opcional. Al gusto omite la cantidad. Crear un ingrediente lo guarda inmediatamente en el catálogo aunque se cancele la receta. Editar el nombre actualiza su presentación en las recetas vinculadas. Eliminarlo requiere quitar antes sus referencias en recetas activas. La categoría de compras y la consolidación quedan para F5.
+
+Solo se conserva lo guardado. Cancelar pide confirmación. Al resolver un conflicto se elige el agregado completo. Restaurar una baja remota exige decisión expresa.

@@ -129,3 +129,38 @@ El comando pnpm test con PostgreSQL aislado incluye dos controles en Chrome. El 
 La migración aditiva de F2 inicializa syncCursor a cero y crea sync_events y sync_receipts. Las claves foráneas con borrado en cascada solo afectan a bajas futuras del espacio. El arranque de desarrollo no migra la base. El [registro de cierre](ROADMAP.md#cierre-técnico-de-f2) distingue la validación aislada del estado de Neon.
 
 En F6 se medirán el coste de migración y el crecimiento de la cola en móviles, la necesidad de compactación y la instalación y actualización de la PWA en Android, iOS y Safari reales. Quedan por validar el proxy HTTPS, ambos Set-Cookie por separado, el retorno de Google, la salida y el arranque en frío con los proveedores reales.
+
+## F3 · Recetas e ingredientes
+
+Se mantienen el protocolo 2, formato 1, el contexto de F2.2 y los tres endpoints de sincronización. El registro productivo expone solo recipe e ingredient con escritura OWNER. Swagger describe ambas variantes en push. El workspace y el UUID provienen de la envoltura autorizada. El servidor obtiene actor y permisos de la sesión y la membresía. El adaptador de persistencia se ejecuta dentro de SyncService, bajo el bloqueo del espacio y después de contrastar recibo, tipo, intención y versión.
+
+- Ingredient guarda nombre visible y clave normalizada por NFC, recorte, espacios simples y minúsculas. Se preservan los acentos y no se infieren plurales. La clave única por espacio se libera al marcar la baja. La FK compuesta y el control de actividad excluyen referencias ajenas o eliminadas. Una referencia activa impide la baja.
+- Recipe lleva nombre, categorías de enum PostgreSQL, porciones y kcal opcionales por persona. Ambas raíces guardan UUID, workspace, versión y fechas de creación, actualización y baja. RecipeIngredient y RecipeStep se identifican por espacio, receta y UUID estable. Las posiciones son contiguas desde cero, únicas por colección. Se reemplazan ambas colecciones en la misma transacción que la raíz, evento, cursor y recibo. Las bajas mantienen las filas históricas y publican payload nulo. Restaurar vuelve a validar las referencias.
+- quantity es texto decimal con coma o punto, entero o fracción positiva. Máximo doce cifras por componente. El dominio usa BigInt para numerador, denominador, escalado y reducción. No hay conversión entre dimensiones. Unidades g, kg, ml, l, unit, tsp, tbsp, cup, clove, pinch y taste. Solo taste exige cantidad nula. La nota y las kcal desconocidas se representan con null. Nombres de hasta 120 caracteres, notas de 300 e instrucciones de 2000. Se conserva el límite de 16 000 bytes por operación.
+- Dexie v4 conserva remote, drafts, recovery y la outbox indexada. La vista reactiva superpone borradores por UUID. Se comprueban referencias y duplicados dentro de la transacción de escritura. El formulario conserva el EditContext de apertura. El orden se reconstruye al guardar. Las fechas locales de borradores solo ordenan la vista. El servidor determina la versión.
+- El alta del ingrediente se encola antes de la receta. La selección por secuencia y el procesamiento secuencial permiten que el servidor vea altas anteriores incluso en el mismo lote. Una receta no se aplica parcialmente. Si falla una dependencia, la cabeza queda rechazada con recibo y se conservan borrador y seguidores. Las decisiones reemplazan toda la cadena y vuelven a comprobar las revisiones. Los fallos de transporte reutilizan el UUID original.
+
+## F3.1 · Recuperación de líneas y decisiones de descarte
+
+Se mantienen Dexie v4, protocolo 2 y las migraciones originales. Cada borrador guardado de receta añade un mapa opcional local `references`. La clave es el UUID estable de RecipeIngredient. El valor contiene el UUID de Ingredient y el nombre al guardar. El rótulo solo se usa si coinciden ambas identidades. No concede acceso, no habilita ingredientes eliminados y no forma parte del payload, la huella ni el recibo. Se escribe junto al borrador y la outbox. Antes de aplicar bajas, rehacer bootstrap o retirar una intención de catálogo se completan los borradores anteriores con los nombres todavía presentes. Un nombre que ya se perdió en F3 no puede reconstruirse a partir del UUID.
+
+El catálogo activo del espacio es la fuente de reemplazos. Las altas rechazadas, incompatibles o en conflicto se excluyen de las opciones y se vuelven a comprobar al guardar. Ante una baja o un duplicado, cada línea muestra el nombre anterior y permite elegir un sustituto. Dos líneas pueden apuntar al mismo ingrediente. Cambiar la referencia no agrupa líneas ni modifica cantidades, notas, unidades o pasos. El reordenamiento explícito cambia posiciones. Hay que resolver todas las líneas no disponibles para guardar. Se admite hacerlo offline. Si todavía no hay sustituto se puede crear desde el formulario. Quitar la línea adicional de esa creación si solo se necesita el ingrediente en la línea original. El servidor valida de nuevo las referencias y la membresía antes de confirmar.
+
+| Situación | Decisión |
+| --- | --- |
+| Versión remota activa | Aceptar la versión existente o reenviar el contenido local sobre la revisión observada. |
+| Tombstone | Aceptar la eliminación o restaurar explícitamente el contenido válido. |
+| Alta rechazada sin versión remota | Corregir el contenido y confirmar el reenvío o descartar explícitamente la copia local. La opción remota se rechaza también en el almacén. |
+| Dependencia rechazada o eliminada | Reemplazar por línea y guardar. Ante duplicate se puede corregir el nombre de la intención de catálogo o elegir el UUID existente en cada receta. Ante in-use retirar primero las referencias o aceptar el ingrediente remoto. |
+| Fallo de transporte | Mantener la operación y su UUID. El motor de F2 reintenta sin recomponer el agregado. |
+| Operación incompatible | Mantener bloqueada y conservar la cadena. La resolución normal no permite descartarla. |
+
+Descartar exige ausencia de registro remoto y confirmación. La misma transacción archiva en recovery el borrador y la cadena completa, incluidos los recibos disponibles, y retira la copia activa y sus operaciones. Si falla el archivo se revierte todo. Las recetas dependientes mantienen sus propios borradores y referencias. El archivo es de consulta manual, no se reenvía. La resolución de un rechazo emplea una operación nueva tras verificar la revisión de la cabeza, del borrador y de la base remota. Ningún cambio modifica una operación ya enviada.
+
+Los formularios comunican solo su estado modificado a SyncPanel. El cierre voluntario distingue los campos sin guardar de la cola persistente y permite cancelar sin desmontar el formulario. Revocación, caducidad y cambios de identidad siguen el bloqueo de F2 sin pedir permiso. No hay autoguardado ni persistencia de pulsaciones.
+
+### Consulta del archivo de recuperación
+
+El panel cuenta las filas de recovery en la base de la cuenta y espacio activos. Solo al abrir el archivo lee el contenido de la página elegida, hasta veinte filas en orden de clave primaria autoincremental. El desplazamiento es estable porque las copias solo se añaden. Cambiar de ámbito desmonta el panel y sus suscripciones. Al volver se inicia en la primera página. Consultar o cambiar de página no escribe en outbox. La [reconstrucción manual](../README.md#recuperar-una-receta-en-f31) crea una intención nueva y deja el archivo original intacto.
+
+La regresión de paginación comprueba el límite exacto de cinco páginas y la incorporación reactiva de una sexta desde otra pestaña. La fecha del borrador puede repetirse. La clave primaria del archivo mantiene el orden. Si se incorporan purgas en el futuro, habrá que revisar la estabilidad del desplazamiento.

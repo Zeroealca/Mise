@@ -1,6 +1,6 @@
 # Mise — Todo en su lugar
 
-F1 aprobada. [F2 cerrada técnicamente](docs/ROADMAP.md#cierre-definitivo-de-f2) con observaciones no bloqueantes. La migración de sincronización en Neon se completó y verificó el 16 de diciembre de 2026. El propietario difirió la aceptación funcional manual a F3, aún sin iniciar.
+El recetario F3 y la recuperación F3.1 cuentan con [verificación técnica favorable](docs/VERIFY-F3.1.md). Neon de desarrollo tiene las tres migraciones aplicadas y verificadas. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación manual de F2 y F3 se difiere a F4. Consulta el [estado del proyecto](docs/ROADMAP.md).
 
 ## Desarrollo con Neon sin Docker
 
@@ -47,7 +47,7 @@ Vite reenvía /api a la API local. Usa siempre el mismo origen en el navegador. 
 
 ## Pruebas con PostgreSQL aislado
 
-El runner de `pnpm test` sustituye ambas URL antes de cargar las pruebas. Sin TEST_DATABASE_URL se omiten dos grupos de integración y se puede probar sin Docker. Las integraciones solo admiten una URL PostgreSQL de localhost o 127.0.0.1, base mise_test y sin parámetros. Para ejecutarlos como en CI, usa una subshell POSIX y un proyecto Compose nuevo. Los datos de prueba permanecen en su volumen.
+El runner de `pnpm test` sustituye ambas URL antes de cargar las pruebas. Sin TEST_DATABASE_URL se omiten los grupos de integración y se puede probar sin Docker. Las integraciones solo admiten una URL PostgreSQL de localhost o 127.0.0.1, base mise_test y sin parámetros. Para ejecutarlos como en CI, usa una subshell POSIX y un proyecto Compose nuevo. Los datos de prueba permanecen en su volumen.
 
 ```sh
 (
@@ -65,9 +65,9 @@ El runner de `pnpm test` sustituye ambas URL antes de cargar las pruebas. Sin TE
 
 ## Aceptación manual de F2
 
-Guía diferida a F3 por decisión del propietario. Los [criterios de aceptación](docs/ROADMAP.md#criterios-de-aceptación-manual-de-f3) siguen pendientes.
+Guía diferida a F4 por decisión del propietario. Los [criterios de aceptación](docs/ROADMAP.md#criterios-de-aceptación-manual-de-f3) siguen pendientes.
 
-Usa Chrome en un perfil persistente dedicado, con dos cuentas propias distintas y el mismo origen `http://localhost:5173`. No borres datos del sitio. No copies cookies, respuestas privadas ni códigos OAuth. Ningún paso requiere Docker.
+Usa Chrome en un perfil persistente dedicado, con dos cuentas propias distintas y el mismo origen `http://localhost:5173`. No borres datos del sitio. No copies cookies, respuestas privadas ni códigos OAuth. Usa un entorno de aceptación con F3 migrada y las dos URL del mismo destino.
 
 ### Sesiones y sincronización con pnpm dev
 
@@ -85,9 +85,30 @@ Detén `pnpm dev` con Ctrl+C. Ejecuta `pnpm build` y luego `pnpm --filter @mise/
 3. Reconecta Internet y espera la sincronización. Detén solo la API con Ctrl+C en su terminal. Recarga manteniendo la vista previa activa. Debe abrir la cuenta local y avisar de la indisponibilidad. Reinicia `pnpm --filter @mise/api start`, recupera el foco y comprueba que vuelve automáticamente a «Sincronizado». Registra si fue necesario intervenir.
 4. Sin red, cierra sesión y confirma si aparece un aviso. La vista privada debe quedar bloqueada en todas las pestañas incluso después de reabrir. Recupera la red y reabre para completar la salida remota. Comprueba que pide iniciar sesión.
 
-### Pendientes que requieren F3
+### Recorrido con recetas reales para el propietario
 
-F2 no ofrece una entidad productiva editable. La cola se verifica con adaptadores exclusivos de pruebas. En F3 repite el recorrido con una edición real sin conexión. Comprueba que sigue pendiente al reabrir, que se advierte al salir, que otra cuenta no la ve y que al volver a la cuenta original se sincroniza una sola vez. Repite tras una caída de API y una actualización de PWA.
+Los diez puntos siguen pendientes. Anota por separado dispositivo, navegador, resultado y cualquier incidencia. Mantén vigente la autorización local.
+
+1. Entra con correo y luego prueba Google con otra cuenta. Comprueba el nombre del espacio y vuelve a la primera.
+2. Instala y abre la PWA del build como se indica arriba. Activa el modo sin conexión.
+3. Crea «Pan casero» para dos personas, Desayuno y Merienda. Crea Harina desde la receta con 1/3 de taza y Sal al gusto. Ordena Amasar antes de Hornear. Guarda, busca por harina, filtra por categoría y ajusta a cuatro porciones. Debes ver 2/3 de taza y la sal sin cambios. Al volver al detalle la base sigue en dos.
+4. Edita el nombre. Crea y elimina otra receta. Intenta eliminar Harina en Ingredientes y comprueba que se impide mientras esté en uso.
+5. Cierra y reabre la PWA sin red. Comprueba la edición, la baja y el contador de pendientes.
+6. Vuelve a tener Internet con la API detenida. Recarga, edita otro paso y guarda sin esperar la red ni introducir PIN.
+7. Restablece la API durante los reintentos. Espera la sincronización automática y comprueba en otro perfil que cada operación se aplicó una sola vez. Si necesitas «Sincronizar ahora», registra la incidencia.
+8. Repite con una edición pendiente y cierra sesión sin red. Confirma la advertencia, comprueba el bloqueo al reiniciar y el cierre remoto al reconectar. Entra en la otra cuenta y verifica que ni la receta ni la cola anterior estén visibles.
+9. Regresa a la primera cuenta y verifica que converge sin duplicados. Abre la misma receta en dos dispositivos, cambia un paso en cada uno y guarda. Revisa ambas versiones, elige una explícitamente y comprueba que ambos reciben el agregado elegido.
+10. Cierra sesión con red, confirma el bloqueo en todas las pestañas y recarga. Registra el resultado junto con el cierre offline del punto 8.
+
+### Recuperar una receta en F3.1
+
+Si un ingrediente figura como «no disponible», abre la receta y pulsa «Editar». Selecciona un reemplazo para cada línea afectada. Comprueba cantidades y notas, guarda y elige «Conservar mi edición» en el rechazo de esa receta. Si dos dispositivos crearon el mismo ingrediente, puedes elegir el existente sin perder las líneas. La intención de alta duplicada se resuelve por separado.
+
+Sin versión en el servidor, «Descartar receta local» retira la única copia activa y sus cambios pendientes tras confirmar. Queda una copia de consulta en «Copias locales sin enviar». Para una baja remota puedes elegir «Aceptar eliminación remota» o «Restaurar explícitamente». Cancelar una decisión mantiene el trabajo pendiente.
+
+Para consultar una copia, vuelve a la misma cuenta, espacio y perfil del navegador. Abre «Copias locales sin enviar» y usa «Siguiente página» y «Página anterior» para recorrer grupos de 20, incluso sin conexión. Antes de recrear una receta, comprueba si ya figura en el recetario o en los pendientes. Consulta el contenido de `payload` y busca el nombre anterior de cada línea por su `id` en `original.draft.references`. En «Nueva receta», elige ingredientes disponibles y reproduce cantidades, unidades, notas, líneas al gusto, orden, pasos, categorías, porciones y kcal. Guarda una vez y comprueba el resultado al sincronizar. Se crean identificadores nuevos. La copia permanece en el dispositivo y no se envía sola. Borrar los datos del navegador puede destruirla.
+
+Al cerrar sesión voluntariamente se avisa si el formulario tiene cambios sin guardar, aunque la cola esté vacía. Cancela para continuar editando. Si confirmas, los campos sin guardar se pierden y las operaciones ya guardadas permanecen en este dispositivo. Una revocación o un cambio de identidad bloquea el acceso sin esperar confirmación.
 
 ### Qué esperar al recuperar la sesión
 
@@ -97,14 +118,14 @@ Si cambia la identidad, falta el marcador o vence la autorización, la vista pri
 
 ### Regresiones
 
-`pnpm test` incorpora los diagnósticos del motor y del servidor. Con TEST_DATABASE_URL también requiere Chrome instalado y los puertos locales 51563 y 51572 libres para observar el DOM desde antes del cambio de cuenta y comprobar la recuperación integrada de IndexedDB tras perder el acuse con Better Auth y PostgreSQL. Usa exclusivamente la base desechable del apartado de integración porque la prueba de precisión crea un workspace con un contador sintético. `pnpm test:offline` incluye dos pruebas en Chrome, una de ellas cierra y reabre el perfil y verifica el DOM durante el cambio de cuenta. Ambas usan un servidor local de pruebas. Con los motores correspondientes de Playwright instalados, también puedes ejecutar `MISE_BROWSER=webkit node --test apps/web/test/offline.mjs` o cambiar webkit por firefox después del build. Las pruebas con motores de escritorio no acreditan dispositivos físicos.
+`pnpm test` incorpora los diagnósticos del motor y del servidor. Con TEST_DATABASE_URL también requiere Chrome instalado y los puertos locales 51563, 51564, 51572 y 51585 libres para observar el DOM desde antes del cambio de cuenta y comprobar la recuperación integrada de IndexedDB tras perder el acuse con Better Auth y PostgreSQL. Usa exclusivamente la base desechable del apartado de integración porque la prueba de precisión crea un workspace con un contador sintético. `pnpm test:offline` incluye dos pruebas en Chrome, una de ellas cierra y reabre el perfil y verifica el DOM durante el cambio de cuenta. Ambas usan un servidor local de pruebas. Con los motores correspondientes de Playwright instalados, también puedes ejecutar `MISE_BROWSER=webkit node --test apps/web/test/offline.mjs` o cambiar webkit por firefox después del build. Las pruebas con motores de escritorio no acreditan dispositivos físicos.
 
 ## Estructura
 
 - `apps/web` contiene la SPA React, React Router, Vite y Tailwind con tema automático.
 - `apps/api` contiene NestJS con Express, salud, Prisma, autenticación y autorización de espacios.
 - `packages/types` y `packages/validation` comparten contratos de salud, identidad, formularios y espacios.
-- `packages/domain` queda reservado para reglas de producto. `packages/sync` contiene Dexie y el motor sin dependencias de React.
+- `packages/domain` normaliza nombres y escala cantidades exactas. `packages/sync` contiene Dexie y el motor sin dependencias de React.
 
 TypeScript compila los paquetes y la API en orden de dependencias. Vite compila la web. Las versiones directas están fijadas y pnpm exige motores y dependencias pares compatibles. Se eligió TypeScript 6.0.3 porque typescript-eslint 8.76.0 requiere una versión inferior a 6.1. Consulta las guías de [Vite](https://vite.dev/guide/), [Nest](https://docs.nestjs.com/first-steps) y [pnpm](https://pnpm.io/workspaces).
 

@@ -2,7 +2,7 @@
 Cada fase requiere revisión antes de iniciar la siguiente. F0 aprobada por el usuario tras validación local y en GitHub Actions. F1 aprobada funcionalmente por el propietario.
 - [x] F0: scaffold pnpm, apps y packages, TS estricto, lint, format, CI, Docker Compose, .env.example, scripts y README ejecutable. Verificar builds y tests básicos.
 - [x] F1: esquema Prisma, migraciones, Better Auth, Google opcional por env, workspace personal, guards, Swagger. Tests de aislamiento, sesión y registro. Sin credenciales reales.
-- [x] F2: [cierre técnico](#cierre-definitivo-de-f2) con aceptación manual diferida a F3. Dexie, app shell PWA, outbox, bootstrap/push/pull, conflictos, estados de sync y separación por cuenta. Probar dos clientes, pérdida de respuesta, duplicados, concurrencia, borrado, cursor expirado, backend caído, recarga offline. No avanzar si hay pérdida de datos.
+- [x] F2: [cierre técnico](#cierre-definitivo-de-f2) con aceptación manual diferida a F4. Dexie, app shell PWA, outbox, bootstrap/push/pull, conflictos, estados de sync y separación por cuenta. Probar dos clientes, pérdida de respuesta, duplicados, concurrencia, borrado, cursor expirado, backend caído, recarga offline. No avanzar si hay pérdida de datos.
 - [ ] F3: CRUD recetas e ingredientes, escalado y unidades, validación, pruebas de dominio y CRUD offline. Incluye los [diez criterios de aceptación manual](#criterios-de-aceptación-manual-de-f3).
 - [ ] F4: generador con semilla opcional para pruebas, restricciones, detección de inviabilidad, snapshots, calendario, edición y regeneración atómica. Probar bloqueos, reglas globales y fechas locales sin desfases UTC.
 - [ ] F5: compras derivadas, checks, manuales, PDF local y respaldo JSON. Probar cambios de cantidades, unidades incompatibles, kcal desconocidas, PDF offline y restauración validada.
@@ -11,7 +11,7 @@ Cada fase requiere revisión antes de iniciar la siguiente. F0 aprobada por el u
 
 ## Criterios de aceptación manual de F3
 
-Por decisión del propietario del proyecto, la aceptación funcional manual de F2 se difiere a F3 para comprobar la experiencia completa con recetas reales. Ningún criterio se ha ejecutado ni aprobado en este cierre. La [guía manual](../README.md#aceptación-manual-de-f2) queda como referencia.
+El propietario difiere a F4 la aceptación funcional de F2 y F3 para probar el recetario junto al planificador. Ningún criterio se ha ejecutado ni aprobado en este cierre. La [guía manual](../README.md#aceptación-manual-de-f2) queda como referencia.
 
 - [ ] Autenticarse con correo y contraseña y con Google mediante flujos reales.
 - [ ] Alternar entre dos cuentas y comprobar que los datos y pendientes de cada una permanecen aislados.
@@ -23,6 +23,14 @@ Por decisión del propietario del proyecto, la aceptación funcional manual de F
 - [ ] Verificar que las operaciones pendientes sobreviven a reinicios y cambios de cuenta y se aplican una sola vez.
 - [ ] Editar una misma receta en dos dispositivos, revisar ambas versiones y resolver el conflicto explícitamente. Verificar el resultado en ambos.
 - [ ] Cerrar sesión con y sin conexión, comprobar el bloqueo local y la conservación de pendientes y verificar el cierre remoto al recuperar la red.
+
+### Recorridos adicionales del recetario para F4
+
+- [ ] Buscar por nombre e ingrediente, combinar categorías, crear una receta offline con fracciones, decimales, notas y líneas al gusto, reordenar y revisar tras recargar.
+- [ ] Planificarla para distintos números de personas, contrastar el escalado exacto, las unidades y las kcal opcionales sin cambiar la receta base.
+- [ ] Editar o eliminar la receta de origen y comprobar que el plan anterior conserva su contenido y orden hasta solicitar su actualización.
+- [ ] Resolver bajas y duplicados entre dispositivos antes de planificar, contrastar cantidades y pasos y reconstruir una copia de una página posterior sin duplicar el alta.
+- [ ] Cancelar y confirmar la salida con cambios sin guardar y operaciones pendientes. Volver a la cuenta y verificar el aislamiento del archivo y del plan.
 
 ## Evidencia F0 · 2026-12-15
 
@@ -127,3 +135,35 @@ El 17 de diciembre de 2026 se cerró técnicamente F2 en main con autorización 
 - [CI de la corrección](https://github.com/Zeroealca/Mise/actions/runs/50068767173) en main. Pasaron instalación congelada, formato, lint, tipos, compilación, 41/41 pruebas con PostgreSQL aislado y 2/2 offline en Chrome, sin omisiones. GitHub avisó de la transición de Node 20 a 24 en `pnpm/action-setup@v4`.
 - En local pasaron formato, lint, tipos, compilación, `git diff --check` y `pnpm audit` sin vulnerabilidades conocidas. Con acceso a loopback, 27 pruebas pasaron y cinco grupos quedaron para CI por requerir base aislada. Chrome 159 pasó 2/2. La revisión de los 47 archivos de F2 no detectó secretos locales, respaldos, temporales ni datos personales en su contenido.
 - **Aceptación funcional manual diferida por decisión del propietario del proyecto.** Queda sin ejecutar y sin aprobar hasta F3. F3 sigue sin iniciar y requiere instrucciones específicas.
+
+## F3 · Implementación local del 17 de diciembre de 2026
+
+[Informe, evidencia y límites](F3.md). Recetas, catálogo, escalado exacto, edición offline, referencias por workspace y resolución explícita implementados sobre F2.2. Sin cambios de infraestructura, publicación ni migración de Neon.
+
+- Node 26.5.0 y pnpm 11.21.0. Instalación congelada, formato, lint, tipos, build y git diff --check superados. Audit sin vulnerabilidades conocidas reportadas.
+- PostgreSQL 17 aislado. Migración sobre F1 y F2 pobladas con huellas preservadas y desde cero. Diff de Prisma limpio en ambos casos. La misma suite de pnpm test pasó 45/45 en cada base, sin omisiones. Se probaron rollback, referencias cruzadas, duplicados, reintentos, dependencias, concurrencia, bajas y restauración.
+- Chrome 159. pnpm test incluye un recorrido de recetas reales con IndexedDB, red bloqueada, API en 503, búsqueda, categoría, pasos, escalado, catálogo, recarga, reapertura, cambio de cuenta, dos editores y baja remota. Se corrigieron los selectores, la espera del recibo del segundo editor y la confirmación en la pestaña reabierta. pnpm test:offline pasó 2/2 con las regresiones previas.
+- F3 queda pendiente de revisión, CI remoto y los diez criterios manuales del propietario. La ejecución automatizada no representa aprobación funcional.
+
+## Revisión técnica de F3 · 17 de diciembre de 2026
+
+[Auditoría de F3](AUDIT-F3.md) con veredicto **NO APROBADO**. Dos P1 pendientes de corrección y nueva prueba. Se pierde el vínculo entre nombre y cantidad en borradores con ingredientes dados de baja o duplicados, y aceptar una versión inexistente puede descartar la única receta. Node 24.14.0, 45/45 en ambas rutas de migración aisladas y 2/2 offline al repetir tras un timeout. Sin cambios productivos ni acceso a Neon. F3 y los diez criterios manuales siguen abiertos. F4 no iniciada.
+
+## Estabilización F3.1 · 17 de diciembre de 2026
+
+Correcciones locales de F3-01 a F3-04 listas para verificación. Se conserva el [dictamen original y la matriz de evidencia](AUDIT-F3.md). Referencias por línea en borradores, descarte explícito con archivo transaccional, aviso de cambios sin guardar y observación temprana del cambio de cuenta en Chrome.
+
+- [Resultados y límites](F3.md#estabilización-f31). Node 24.14.0 y pnpm 11.21.0. Instalación congelada, formato, lint, tipos, build, audit y diff superados. 53/53 con PostgreSQL local y 2/2 offline. El timeout histórico no se reprodujo y su causa precisa sigue indeterminada.
+- SQL de F1, F2 y F3 sin modificaciones. Neon sin cambios. F3 sigue abierta. Pendientes verificación final, CI remoto y los diez criterios manuales originales. F4 sin iniciar.
+
+## Verificación final F3.1 · 17 de diciembre de 2026
+
+[Informe de verificación](VERIFY-F3.1.md) con veredicto **NO APROBADO**. F3-01, F3-03 y F3-04 superaron los casos comprobados. F3-02 conserva 21 copias completas en IndexedDB y solo permite consultar las primeras 20. Pendiente habilitar y verificar el acceso a todas. Ambas rutas de migración local superadas, 53/53 en cada una y tres ejecuciones offline consecutivas de 2/2. Neon sin acceso. F3 abierta, diez criterios manuales pendientes y F4 sin iniciar.
+
+## F3.1 · Seguimiento de F3-02 · 17 de diciembre de 2026
+
+[Corrección y evidencia](F3.md#seguimiento-del-archivo-de-recuperación). Se reprodujo la inaccesibilidad de la copia 21 y se verificó la navegación de 41 copias mixtas sin conexión y tras cambiar de cuenta. Pasaron 54/54 pruebas con PostgreSQL aislado y 2/2 offline. El timeout histórico sigue sin causa confirmada. F3 abierta para nueva verificación, CI remoto y los diez criterios manuales pendientes. Sin cambios de esquema ni acceso a Neon.
+
+## Migración de F3 · 17 de diciembre de 2026
+
+[Verificación focalizada aprobada](VERIFY-F3.1.md#11-verificación-focalizada) y [migración de desarrollo verificada](F3.md#migración-verificada-en-neon). F3.1 completada. La aceptación funcional del propietario se difiere a F4 con los diez criterios originales y cinco recorridos adicionales pendientes.
