@@ -192,8 +192,16 @@ test(
         ),
       );
       await tab.close();
+      // Chrome can acknowledge tab closure before releasing its Web Locks.
+      await p.waitForFunction(
+        async () =>
+          !(await navigator.locks.query()).held.some(
+            (lock) => lock.name === "audit-close",
+          ),
+        undefined,
+        { timeout: 5000 },
+      );
       assert.equal(
-        true,
         await p.evaluate(() =>
           navigator.locks.request(
             "audit-close",
@@ -201,6 +209,7 @@ test(
             (l) => !!l,
           ),
         ),
+        true,
       );
       for (failure of [502, 503, 504]) {
         await p.reload();
