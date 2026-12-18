@@ -164,3 +164,23 @@ Los formularios comunican solo su estado modificado a SyncPanel. El cierre volun
 El panel cuenta las filas de recovery en la base de la cuenta y espacio activos. Solo al abrir el archivo lee el contenido de la página elegida, hasta veinte filas en orden de clave primaria autoincremental. El desplazamiento es estable porque las copias solo se añaden. Cambiar de ámbito desmonta el panel y sus suscripciones. Al volver se inicia en la primera página. Consultar o cambiar de página no escribe en outbox. La [reconstrucción manual](../README.md#recuperar-una-receta-en-f31) crea una intención nueva y deja el archivo original intacto.
 
 La regresión de paginación comprueba el límite exacto de cinco páginas y la incorporación reactiva de una sexta desde otra pestaña. La fecha del borrador puede repetirse. La clave primaria del archivo mantiene el orden. Si se incorporan purgas en el futuro, habrá que revisar la estabilidad del desplazamiento.
+
+## F4 · Plan como agregado
+
+El adaptador `plan` comparte protocolo 2, formato 1 y Dexie v4 con el recetario. Solo OWNER escribe. Cada fila visible se lee en la misma transacción que su contexto de edición. El formulario conserva ese contexto hasta guardar. Cada acción produce una revisión completa con una única operación y una única transacción local. La identidad y el acceso siguen las reglas de F2.2. Se mantienen las dos revisiones en conflicto hasta una elección explícita y el archivo por cuenta de F3.1.
+
+La raíz MealPlan guarda el intervalo por inicio y semanas. MealPlanEntry identifica por UUID cada fecha y comida, con índice único compuesto. PlanSnapshot comparte contenido dentro de una revisión, con claves compuestas por espacio y plan. La FK de receta admite bajas lógicas. La API comprueba las identidades de ingredientes dentro del mismo espacio. Los contenidos históricos proceden del cliente y no acreditan una versión canónica. Nunca autorizan cambios en el catálogo. Las entradas y fichas se reponen dentro de la transacción de evento y recibo. El servidor contrasta los UUID de las posiciones existentes incluso al restaurar.
+
+Los planes salen individualmente con X-Mise-Plan igual a 1 en el push JSON. El parser permite 1 MiB en ese caso y la operación normalizada admite hasta 1 000 000 bytes UTF-8. Los demás envíos conservan el parser de 64 KiB, los lotes de 64 000 bytes y las operaciones de 16 000. Bootstrap y pull conservan sus contratos y cursores. Clientes antiguos desconocen la entidad y necesitan actualizar la PWA para aplicar una página con planes. Véanse [algoritmo, medidas y aceptación](F4.md).
+
+### F4.1 · Transición de entradas bloqueadas
+
+Para actualizar o restaurar, SyncService autoriza, serializa por workspace, consulta el recibo y contrasta la versión base antes de invocar [persistPlan](../apps/api/src/plans/persist.ts). En la misma transacción, antes de cualquier escritura del agregado, se comparan las posiciones persistidas con las entrantes por UUID, fecha y comida. La validación Zod de una sola revisión sigue comprobando el calendario, las referencias y la regla de repetición.
+
+El bloqueo relevante es el de la entrada persistida. Se leen por espacio y plan las fichas protegidas, una vez por posición distinta. Se compara su JSON canónico completo con el de la ficha resuelta en la revisión entrante. El orden de claves de objeto y el índice interno pueden variar. El UUID de receta, versión, nombres históricos, líneas, cantidades, porciones, pasos, orden de los arreglos y demás valores deben coincidir. La misma condición rige al desbloquear y al restaurar una baja. La baja completa conserva las filas históricas.
+
+Una versión obsoleta produce conflicto. Con versión vigente y datos estructuralmente válidos, alterar una ficha protegida devuelve `rejected` con motivo `locked-entry`, estado canónico vigente y recibo idempotente. Se conservan versión, cursor, agregado y eventos. La cola mantiene el borrador y detiene la cadena rechazada hasta una decisión expresa. El desbloqueo y la sustitución generan dos revisiones locales independientes y ordenadas. La segunda espera el acuse de la primera. No cambia el formato de operaciones, el protocolo 2 ni Dexie v4.
+
+### Estado de persistencia de F4.1
+
+En Neon de desarrollo el plan completo constituye la unidad de versión, evento y recibo. Las tablas físicas son meal_plans, meal_plan_entries y plan_snapshots. La referencia a la ficha incluye espacio y plan. Un rechazo conserva el recibo sin adelantar el cursor. El [informe de verificación](VERIFY-F4.1.md) recoge la restauración y las comprobaciones de la migración aditiva.

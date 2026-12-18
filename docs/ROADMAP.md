@@ -171,3 +171,29 @@ Correcciones locales de F3-01 a F3-04 listas para verificación. Se conserva el 
 ## Cierre técnico de F3
 
 17 de diciembre de 2026. **F3 cerrada técnicamente y F3.1 completada.** [GitHub Actions de main](https://github.com/Zeroealca/Mise/actions/runs/50155150840) aprobó ad02b7a con 54/54 pruebas y 2/2 offline, sin omisiones. Migración de recetas verificada en Neon y respaldo privado conservado. La aceptación funcional manual queda diferida a F4. Ningún recorrido del propietario figura como ejecutado o aprobado. F4 está preparada para iniciar y todavía sin implementar.
+
+## F4 · Implementación local del 17 de diciembre de 2026
+
+[Informe, límites y guía de aceptación](F4.md). F4 queda en revisión. Sin aceptación del propietario, CI remoto ni migración en Neon. Se mantienen los diez criterios y los cinco recorridos previos.
+
+- Node 24.14.0 y pnpm 11.21.0. Instalación congelada y auditoría sin vulnerabilidades conocidas. PostgreSQL 17 aislado desde vacío y desde F3 poblada con huellas preservadas. Prisma sin diferencias en ambos destinos.
+- pnpm test pasó 60/60 en cada base sin omisiones. pnpm test:offline pasó 2/2. Chrome 159 comprobó planes de 52 semanas offline, reapertura, 503, pérdida del acuse, reenvío idéntico de 81 991 bytes, aislamiento y conservación histórica. El benchmark aislado de 12 semanas registró una mediana de 3,29 ms.
+
+### Recorridos manuales adicionales de F4
+
+- [ ] Generar con recetas reales, comprobar los tres modos de repetición y la explicación de combinaciones imposibles.
+- [ ] Sustituir, bloquear y regenerar por alcance. Contrastar cantidades, calendario, calorías y fichas históricas.
+- [ ] Verificar historial y edición tras reabrir sin red y con backend inaccesible. Recuperar conectividad y comprobar la cola.
+- [ ] Comparar ediciones concurrentes, eliminación remota y recuperación explícita en ambos perfiles.
+
+## F4 · Auditoría técnica del 17 de diciembre de 2026
+
+[Auditoría independiente de F4](AUDIT-F4.md). **NO APROBADO** por F4-01. El servidor aceptó cambios de receta y cantidad con el plato bloqueado. Pendientes corrección y nueva verificación. Coincidencia con el oráculo en 124 752 casos, migración local sin drift desde cero y desde F3 poblada, 60/60 pruebas y 2/2 offline. Sin acceso a Neon ni inicio de F5. Continúa pendiente toda la aceptación del propietario.
+
+## F4.1 · Estabilización de bloqueos del 17 de diciembre de 2026
+
+[F4-01 corregido y verificado localmente](AUDIT-F4.md#17-estabilización-f41). El servidor conserva íntegra la ficha al desbloquear y exige otra revisión para sustituir. Chrome verificó conflicto, rechazo, recuperación tras recarga y reenvío idempotente de la secuencia offline. PostgreSQL 17.12 sin drift, cuatro migraciones intactas. Pasaron 62/62 pruebas generales y 2/2 offline sin omisiones. Recomendación de aprobación técnica pendiente de revisión y CI remoto. Siguen pendientes los diez criterios de F2, los cinco recorridos de F3 y todos los de F4. Sin migración remota ni inicio de F5.
+
+## Verificación final de F4.1
+
+[Dictamen favorable con observaciones no bloqueantes](VERIFY-F4.1.md). Pasaron 62/62 pruebas y 2/2 offline, respaldo restaurado y migración exclusiva de planes verificada en Neon sin drift ni cambios en las doce tablas anteriores. Pendientes los diez criterios de F2, cinco recorridos de F3 y los de F4. F5 sin iniciar.

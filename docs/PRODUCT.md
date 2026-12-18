@@ -19,3 +19,9 @@ El recetario y el catálogo se consultan en el espacio activo. La receta requier
 Una línea lleva cantidad positiva decimal o fraccionaria, unidad y nota opcional. Al gusto omite la cantidad. Crear un ingrediente lo guarda inmediatamente en el catálogo aunque se cancele la receta. Editar el nombre actualiza su presentación en las recetas vinculadas. Eliminarlo requiere quitar antes sus referencias en recetas activas. La categoría de compras y la consolidación quedan para F5.
 
 Solo se conserva lo guardado. Cancelar pide confirmación. Al resolver un conflicto se elige el agregado completo. Restaurar una baja remota exige decisión expresa.
+
+## Planificador de F4
+
+Planes presenta primero los últimos modificados, incluidos los pasados. El nombre sugerido parte del inicio local. El formulario propone hoy, dos personas, una semana, las tres comidas y ninguna repetición semanal. Se admiten 1–52 semanas completas desde cualquier día y al menos una comida. El límite adicional de 1 000 000 bytes por operación se comprueba antes de guardar.
+
+El propietario puede cambiar nombre, personas y regla. Si la regla exige cambiar platos, se ofrece regenerar explícitamente. Para variar fechas, duración o comidas se crea otro plan. Sustitución y regeneración respetan los bloqueos y las reservas fuera del intervalo. Las fichas conservan las cantidades originales y muestran el escalado exacto. Las kcal son aproximadas por persona y los totales incompletos se identifican como parciales. Duplicar un plan y las compras quedan fuera de esta entrega.
