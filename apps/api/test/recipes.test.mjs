@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   recipeSchema,
+  plannableRecipeSchema,
   ingredientSchema,
   scale,
   normalizeName,
@@ -49,7 +50,11 @@ test("F3 exact quantities and validation", () => {
     recipeSchema.parse({
       ...recipe,
       ingredients: [
-        { ...line, unit, quantity: unit === "taste" ? null : "1.25" },
+        {
+          ...line,
+          unit,
+          quantity: ["taste", "pending"].includes(unit) ? null : "1.25",
+        },
       ],
     });
   for (const edit of [
@@ -60,7 +65,7 @@ test("F3 exact quantities and validation", () => {
     { portions: 0 },
     { portions: 1.2 },
     { steps: recipe.steps.toReversed() },
-    { ingredients: [] },
+
     ...[
       { unit: "taste" },
       { ingredientId: "x" },
@@ -554,4 +559,23 @@ test("F3.1 one removed ingredient, explicit repair, second conflict and restore"
   await store.resolve(id, "remote", fresh);
   assert.deepEqual((await store.read(id)).payload, competing.payload);
   assert.equal(await store.outbox.count(), 0);
+});
+
+test("Drafts remain editable but cannot be plan snapshots", () => {
+  for (const edit of [
+    { ingredients: [] },
+    { steps: [] },
+    { pendingReview: "Comprobar alternativa" },
+    { ingredients: [{ ...line, unit: "pending", quantity: null }] },
+  ]) {
+    const draft = recipeSchema.parse({ ...recipe, ...edit });
+    assert.equal(plannableRecipeSchema.safeParse(draft).success, false);
+  }
+  assert.ok(plannableRecipeSchema.safeParse(recipe).success);
+  assert.ok(
+    !recipeSchema.safeParse({
+      ...recipe,
+      ingredients: [{ ...line, unit: "pending" }],
+    }).success,
+  );
 });

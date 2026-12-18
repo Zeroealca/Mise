@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { assign, calendar, meals, PlanningError, slots } from "@mise/domain";
-import { recipeSchema } from "./recipes.js";
+import { plannableRecipeSchema as recipeSchema } from "./recipes.js";
 export {
   calendar,
   meals,
@@ -84,7 +84,7 @@ export function generate(
   const previous = old?.entries.map((e) => old.snapshots[e.snapshot]!) ?? [];
   const choices = assign(
     entries,
-    pool,
+    pool.filter((s) => snapshot.safeParse(s).success),
     c.rule,
     c.meals.length * 7,
     random,
@@ -118,7 +118,10 @@ export function alternatives(p: Plan, index: number, pool: Snapshot[]) {
     ),
   );
   return pool.filter(
-    (r) => r.categories.includes(entry.meal) && !used.has(r.recipeId),
+    (r) =>
+      r.categories.includes(entry.meal) &&
+      !used.has(r.recipeId) &&
+      snapshot.safeParse(r).success,
   );
 }
 export function replace(

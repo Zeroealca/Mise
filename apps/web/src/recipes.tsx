@@ -11,6 +11,7 @@ import {
   units,
   ingredientSchema,
   recipeSchema,
+  missingRecipeInfo,
   normalizeName,
   scale,
   type Recipe,
@@ -303,6 +304,7 @@ export default function Cookbook({
                     {r.categories.map((c) => categories[c]).join(" · ")}
                   </span>
                   <span className="text-xl">{r.name}</span>
+                  <DraftNotice recipe={r} />
                   <span className="block font-normal">
                     {r.portions} {r.portions === 1 ? "porción" : "porciones"}
                     {r.pending ? " · Pendiente" : ""}
@@ -315,6 +317,14 @@ export default function Cookbook({
       )}
     </section>
   );
+}
+function DraftNotice({ recipe }: { recipe: Recipe }) {
+  const missing = missingRecipeInfo(recipe);
+  return missing.length ? (
+    <span className="block text-sm font-medium">
+      Borrador · Información pendiente de {missing.join(", ")}
+    </span>
+  ) : null;
 }
 function Detail({
   recipe: r,
@@ -332,6 +342,10 @@ function Detail({
         {r.pending ? "Pendiente de sincronizar" : "Sincronizada"}
       </p>
       <h2>{r.name}</h2>
+      <DraftNotice recipe={r} />
+      {r.pendingReview && (
+        <p className="whitespace-pre-wrap">{r.pendingReview}</p>
+      )}
       <p>
         Porciones base · {r.portions}{" "}
         {r.calories !== null && " · " + r.calories + " kcal por persona"}
@@ -355,7 +369,7 @@ function Detail({
             </strong>{" "}
             ·{" "}
             {i.quantity === null
-              ? "Al gusto"
+              ? units[i.unit]
               : (valid ? scale(i.quantity, r.portions, +target) : "—") +
                 " " +
                 units[i.unit]}
@@ -501,15 +515,22 @@ function RecipeForm({
     }
   }
   const submit = handleSubmit(async (data) => {
+    const { pendingReview, ...fields } = data;
     const parsed = recipeSchema.safeParse({
-      ...data,
+      ...fields,
+      ...(pendingReview?.trim() ? { pendingReview: pendingReview.trim() } : {}),
       ingredients: data.ingredients.map((i, position) => ({
         ...i,
         position,
         note: i.note?.trim() || null,
-        quantity: i.unit === "taste" ? null : i.quantity?.trim(),
+        quantity:
+          i.unit === "taste" || i.unit === "pending"
+            ? null
+            : i.quantity?.trim(),
       })),
-      steps: data.steps.map((s, position) => ({ ...s, position })),
+      steps: data.steps
+        .filter((s) => s.instruction.trim())
+        .map((s, position) => ({ ...s, position })),
     });
     if (!parsed.success) {
       const [field, index] = parsed.error.issues[0]!.path;
@@ -583,6 +604,18 @@ function RecipeForm({
           />
         </label>
       </div>
+      <p>
+        Puedes guardar un borrador sin ingredientes o pasos. Si desconoces una
+        cantidad, elige «Cantidad pendiente» en Unidad. Los borradores quedan
+        fuera de los planes.
+      </p>
+      {!!editor.payload?.pendingReview && (
+        <label>
+          Información por revisar
+          <textarea rows={4} maxLength={2000} {...register("pendingReview")} />
+          Borra esta nota cuando hayas resuelto las dudas.
+        </label>
+      )}
       <h3>Ingredientes</h3>
       {lines.fields.map((row, index) => {
         const selected =
@@ -617,7 +650,9 @@ function RecipeForm({
                 <input
                   placeholder="1/2"
                   maxLength={25}
-                  disabled={watch(`ingredients.${index}.unit`) === "taste"}
+                  disabled={["taste", "pending"].includes(
+                    watch(`ingredients.${index}.unit`),
+                  )}
                   {...register(`ingredients.${index}.quantity`)}
                 />
               </label>

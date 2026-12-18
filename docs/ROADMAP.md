@@ -190,6 +190,10 @@ Correcciones locales de F3-01 a F3-04 listas para verificación. Se conserva el 
 
 [Auditoría independiente de F4](AUDIT-F4.md). **NO APROBADO** por F4-01. El servidor aceptó cambios de receta y cantidad con el plato bloqueado. Pendientes corrección y nueva verificación. Coincidencia con el oráculo en 124 752 casos, migración local sin drift desde cero y desde F3 poblada, 60/60 pruebas y 2/2 offline. Sin acceso a Neon ni inicio de F5. Continúa pendiente toda la aceptación del propietario.
 
+## Ensayo previo de importación
+
+El primer importador procesaba únicamente recetas completas. La verificación local cubrió reejecución, concurrencia, aislamiento y lectura por bootstrap y pull. La [consolidación de F4.2](F4.2.md) incorpora borradores y reemplaza el ensayo privado por datos sintéticos en CI.
+
 ## F4.1 · Estabilización de bloqueos del 17 de diciembre de 2026
 
 [F4-01 corregido y verificado localmente](AUDIT-F4.md#17-estabilización-f41). El servidor conserva íntegra la ficha al desbloquear y exige otra revisión para sustituir. Chrome verificó conflicto, rechazo, recuperación tras recarga y reenvío idempotente de la secuencia offline. PostgreSQL 17.12 sin drift, cuatro migraciones intactas. Pasaron 62/62 pruebas generales y 2/2 offline sin omisiones. Recomendación de aprobación técnica pendiente de revisión y CI remoto. Siguen pendientes los diez criterios de F2, los cinco recorridos de F3 y todos los de F4. Sin migración remota ni inicio de F5.
@@ -198,6 +202,14 @@ Correcciones locales de F3-01 a F3-04 listas para verificación. Se conserva el 
 
 [Dictamen favorable con observaciones no bloqueantes](VERIFY-F4.1.md). Pasaron 62/62 pruebas y 2/2 offline, respaldo restaurado y migración exclusiva de planes verificada en Neon sin drift ni cambios en las doce tablas anteriores. Pendientes los diez criterios de F2, cinco recorridos de F3 y los de F4. F5 sin iniciar.
 
+## Borradores de recetas · antecedentes de F4.2
+
+La migración de borradores se ensayó en PostgreSQL temporal antes de aplicarla en desarrollo con respaldo y autorización. Chrome verificó creación offline, recarga, sincronización con otra sesión y elegibilidad al completar los datos. La importación incremental preservó las versiones previas. Los informes individuales permanecen fuera del repositorio.
+
 ## Cierre técnico de F4
 
 **F4 cerrada técnicamente y F4.1 completada.** [CI de main](https://github.com/Zeroealca/Mise/actions/runs/50206756925) aprobó 4841324 con la implementación cb76a2d. Se mantienen abiertas todas las comprobaciones del propietario de F2, F3 y F4. Conservar el respaldo previo a F4 hasta la aceptación. Sin inicio de F5 ni despliegues.
+
+## F4.2 · Consolidación de recetas incompletas e importación
+
+[Informe y procedimiento](F4.2.md). Sobre el cierre f25d912, las 64 pruebas existentes y seis regresiones nuevas pasaron sin omisiones. Las dos pruebas offline también pasaron. Node 24.14.0 y pnpm 11.21.0. Instalación congelada, formato, lint, tipos, build, auditoría y revisión del diff superados. El ensayo desde F4 poblada conservó las quince tablas y el ensayo desde cero aplicó las cinco migraciones. El historial de desarrollo coincide con los cinco archivos SQL. La revisión de Neon fue de solo lectura, sin reimportación. La aceptación funcional del propietario sigue pendiente. F5 sin iniciar.

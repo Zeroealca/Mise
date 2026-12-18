@@ -184,3 +184,11 @@ Una versión obsoleta produce conflicto. Con versión vigente y datos estructura
 ### Estado de persistencia de F4.1
 
 En Neon de desarrollo el plan completo constituye la unidad de versión, evento y recibo. Las tablas físicas son meal_plans, meal_plan_entries y plan_snapshots. La referencia a la ficha incluye espacio y plan. Un rechazo conserva el recibo sin adelantar el cursor. El [informe de verificación](VERIFY-F4.1.md) recoge la restauración y las comprobaciones de la migración aditiva.
+
+## F4.2 · Recetas incompletas
+
+La migración `20261218000000_recipe_drafts` añade `recipes.pendingReview` nullable y reemplaza el CHECK de las líneas dentro de una transacción. Se conserva la posición no negativa. La cantidad es nula exactamente para `pending` o `taste`. La primera unidad impide planificar. Los hijos pueden estar vacíos. El estado se deriva en cada lectura. Al resolver la revisión se omite la propiedad en el payload y se limpia la columna en PostgreSQL.
+
+`recipeSchema` admite borradores. `plannableRecipeSchema` exige líneas resueltas, pasos y ausencia de revisión. Las fichas de planes usan el segundo contrato. La elegibilidad de nuevas selecciones se resuelve con el catálogo local disponible antes de calcular Hall. No se reevalúan las fichas históricas contra la receta de hoy. Se conservan la protección de bloqueos de F4.1 y las comprobaciones de referencias del servidor.
+
+Se mantiene Dexie v4, protocolo 2 y formato 1. No cambian las tablas locales, los índices, la outbox ni la resolución de conflictos por agregado. El concepto de receta incompleta es independiente del overlay de ediciones sin confirmar. El contrato de contenido se amplía y exige actualizar los lectores antiguos. La CLI de servidor reutiliza `SyncService.pushInTransaction` sin añadir rutas HTTP. Véase [transacción y compatibilidad](F4.2.md).

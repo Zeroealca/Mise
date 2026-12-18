@@ -493,3 +493,76 @@ test(
     await apply(null, "delete");
   },
 );
+
+test("F4.2 availability and manual choices use only eligible recipes", () => {
+  const c = { ...config, meals: ["LUNCH"] };
+  const ready = Array.from({ length: 6 }, () => source(c.meals));
+  const drafts = [
+    { ...source(c.meals), steps: [] },
+    { ...source(c.meals), ingredients: [], names: [] },
+    { ...source(c.meals), pendingReview: "Revisar" },
+    {
+      ...source(c.meals),
+      ingredients: [
+        { ...recipe.ingredients[0], quantity: null, unit: "pending" },
+      ],
+    },
+  ];
+  const catalog = [...ready, ...drafts];
+  assert.throws(
+    () => make(c, catalog),
+    /Almuerzo: 6 recetas disponibles para 7 platos/,
+  );
+  const completed = { ...drafts[0], steps: recipe.steps, calories: null };
+  const p = make(c, [...catalog.slice(0, 6), completed]);
+  assert.ok(ids(p).includes(completed.recipeId));
+  assert.deepEqual(alternatives(p, 0, drafts), []);
+  assert.throws(() => replace(p, 0, drafts, seed(1)), /alternativa/);
+  const history = structuredClone(p);
+  completed.steps = [];
+  assert.throws(() => generate(c, [...ready, completed], seed(1), uuid, p));
+  assert.deepEqual(p, history);
+  assert.ok(planSchema.safeParse(p).success);
+});
+
+test(
+  "F4.2 clearing a source preserves its persisted historical plan",
+  { skip: !process.env.TEST_DATABASE_URL },
+  async (t) => {
+    const db = new PrismaService();
+    t.after(() => db.$disconnect());
+    const { id: u } = await db.user.create({
+      data: { name: "Demo", email: uuid() + "@example.org" },
+    });
+    const { id: w } = await db.workspace.findUniqueOrThrow({
+      where: { personalOwnerId: u },
+    });
+    const s = source(),
+      p = make(free, [s]),
+      id = uuid();
+    const service = new SyncService(db);
+    const saved = await service.push(u, w, [
+      op("ingredient", ingredientId, {
+        name: "Harina",
+        normalizedName: "harina",
+      }),
+      op("recipe", s.recipeId, recipe),
+      op("plan", id, p),
+    ]);
+    assert.ok(saved.every((r) => r.status === "applied"));
+    const history = () =>
+      db.planSnapshot.findMany({ where: { workspaceId: w, planId: id } });
+    const before = await history();
+    assert.equal(before.length, 1);
+    const [edit] = await service.push(u, w, [
+      op("recipe", s.recipeId, { ...recipe, steps: [], ingredients: [] }, 1),
+    ]);
+    assert.equal(edit.status, "applied");
+    assert.deepEqual(await history(), before);
+    assert.deepEqual(
+      (await service.read(u, w)).records.find((r) => r.aggregateId === id)
+        .payload,
+      p,
+    );
+  },
+);

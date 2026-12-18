@@ -163,6 +163,7 @@ model Recipe {
   name        String
   portions    Int
   calories    Int?
+  pendingReview String?
   categories  Category[]
   version     Int
   createdAt   DateTime           @default(now()) @db.Timestamptz(3)

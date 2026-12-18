@@ -104,21 +104,27 @@ export class SyncService {
   }
   push(actorId: string, workspaceId: string, operations: WireOperation[]) {
     return this.db.$transaction(
-      async (tx) => {
-        await this.authorize(tx, workspaceId, actorId, true);
-        // Keep the workspace lock through commit, including receipt checks and writes.
-        await tx.$queryRaw`SELECT id FROM workspaces WHERE id=${workspaceId}::uuid FOR UPDATE`;
-        const members = await tx.$queryRaw<
-          { role: string }[]
-        >`SELECT role::text FROM workspace_members WHERE "workspaceId"=${workspaceId}::uuid AND "userId"=${actorId}::uuid FOR SHARE`;
-        if (members[0]?.role !== "OWNER") throw new ForbiddenException();
-        const results: SyncResult[] = [];
-        for (const operation of operations)
-          results.push(await this.apply(tx, actorId, workspaceId, operation));
-        return results;
-      },
+      (tx) => this.pushInTransaction(tx, actorId, workspaceId, operations),
       { timeout: 30000 },
     );
+  }
+  async pushInTransaction(
+    tx: Tx,
+    actorId: string,
+    workspaceId: string,
+    operations: WireOperation[],
+  ) {
+    await this.authorize(tx, workspaceId, actorId, true);
+    // Keep the workspace lock through commit, including receipt checks and writes.
+    await tx.$queryRaw`SELECT id FROM workspaces WHERE id=${workspaceId}::uuid FOR UPDATE`;
+    const members = await tx.$queryRaw<
+      { role: string }[]
+    >`SELECT role::text FROM workspace_members WHERE "workspaceId"=${workspaceId}::uuid AND "userId"=${actorId}::uuid FOR SHARE`;
+    if (members[0]?.role !== "OWNER") throw new ForbiddenException();
+    const results: SyncResult[] = [];
+    for (const operation of operations)
+      results.push(await this.apply(tx, actorId, workspaceId, operation));
+    return results;
   }
   private async apply(
     tx: Tx,

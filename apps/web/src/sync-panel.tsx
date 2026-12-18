@@ -167,6 +167,7 @@ export function SyncPanel({
         const r = recipe.data;
         return [
           r.name,
+          ...(r.pendingReview ? [r.pendingReview] : []),
           r.categories.map((c) => categories[c]).join(", "),
           r.portions + " porciones",
           r.calories === null

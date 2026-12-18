@@ -56,7 +56,7 @@ export async function persist(
       await tx.recipe.update({ where, data: meta });
       return;
     }
-    const { ingredients, steps, calories, ...fields } =
+    const { ingredients, steps, calories, pendingReview, ...fields } =
       recipeSchema.parse(payload);
     const ids = [...new Set(ingredients.map((i) => i.ingredientId))];
     if (
@@ -65,7 +65,12 @@ export async function persist(
       })) !== ids.length
     )
       return "missing-ingredient";
-    const data = { ...fields, calories: calories ?? null, ...meta };
+    const data = {
+      ...fields,
+      pendingReview: pendingReview ?? null,
+      calories: calories ?? null,
+      ...meta,
+    };
     await tx.recipe.upsert({
       where,
       create: { ...key, ...data },

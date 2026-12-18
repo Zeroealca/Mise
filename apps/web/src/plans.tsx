@@ -10,7 +10,7 @@ import {
   meals,
   planSchema,
   PlanningError,
-  recipeSchema,
+  plannableRecipeSchema,
   replace,
   rules,
   scale,
@@ -69,7 +69,7 @@ async function read(db: LocalStore) {
     for (const row of rows) {
       const id = row.aggregateId;
       if (row.entity === "recipe" && !issues.has(id)) {
-        const value = recipeSchema.safeParse(row.payload);
+        const value = plannableRecipeSchema.safeParse(row.payload);
         if (
           value.success &&
           value.data.ingredients.every((i) => names.has(i.ingredientId))

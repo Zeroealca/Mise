@@ -16,6 +16,7 @@
     "test:offline": "pnpm build && node --test apps/web/test/offline.mjs apps/web/test/f2-browser.mjs",
     "typecheck": "tsc -b && pnpm --filter @mise/web typecheck",
     "test": "pnpm build && node --import ./apps/api/test/setup.mjs --test --test-concurrency=1 apps/*/test/*.test.mjs apps/*/test/f2-audit.mjs",
+    "import:recipes": "tsc -b apps/api && node --env-file-if-exists=.env apps/api/dist/import/cli.js",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "postinstall": "pnpm --filter @mise/api exec prisma generate",

@@ -14,9 +14,9 @@ Favoritos con ponderación configurable sin romper restricciones; invitaciones p
 
 ## Recetario de F3
 
-El recetario y el catálogo se consultan en el espacio activo. La receta requiere al menos un ingrediente y un paso. Desayuno, Almuerzo y Merienda se pueden combinar. Las porciones base son enteros positivos. Las kcal por persona pueden quedar vacías. Cambiar las porciones en el detalle solo modifica la vista.
+El recetario y el catálogo se consultan en el espacio activo. Para planificar una receta se requiere al menos un ingrediente y un paso. El recetario permite guardar solo el nombre y las categorías con dos porciones por defecto. Muestra «Borrador» si faltan ingredientes, cantidades o preparación, o si hay una nota de revisión sin resolver. Las calorías siguen siendo opcionales. Desayuno, Almuerzo y Merienda se pueden combinar. Las porciones base son enteros positivos. Las kcal por persona pueden quedar vacías. Cambiar las porciones en el detalle solo modifica la vista.
 
-Una línea lleva cantidad positiva decimal o fraccionaria, unidad y nota opcional. Al gusto omite la cantidad. Crear un ingrediente lo guarda inmediatamente en el catálogo aunque se cancele la receta. Editar el nombre actualiza su presentación en las recetas vinculadas. Eliminarlo requiere quitar antes sus referencias en recetas activas. La categoría de compras y la consolidación quedan para F5.
+Una línea lleva cantidad positiva decimal o fraccionaria, unidad y nota opcional. «Al gusto» omite la cantidad por decisión explícita. «Cantidad pendiente» conserva el ingrediente sin suponer una medida y mantiene la receta fuera de los planes. Crear un ingrediente lo guarda inmediatamente en el catálogo aunque se cancele la receta. Editar el nombre actualiza su presentación en las recetas vinculadas. Eliminarlo requiere quitar antes sus referencias en recetas activas. La categoría de compras y la consolidación quedan para F5.
 
 Solo se conserva lo guardado. Cancelar pide confirmación. Al resolver un conflicto se elige el agregado completo. Restaurar una baja remota exige decisión expresa.
 
@@ -25,3 +25,9 @@ Solo se conserva lo guardado. Cancelar pide confirmación. Al resolver un confli
 Planes presenta primero los últimos modificados, incluidos los pasados. El nombre sugerido parte del inicio local. El formulario propone hoy, dos personas, una semana, las tres comidas y ninguna repetición semanal. Se admiten 1–52 semanas completas desde cualquier día y al menos una comida. El límite adicional de 1 000 000 bytes por operación se comprueba antes de guardar.
 
 El propietario puede cambiar nombre, personas y regla. Si la regla exige cambiar platos, se ofrece regenerar explícitamente. Para variar fechas, duración o comidas se crea otro plan. Sustitución y regeneración respetan los bloqueos y las reservas fuera del intervalo. Las fichas conservan las cantidades originales y muestran el escalado exacto. Las kcal son aproximadas por persona y los totales incompletos se identifican como parciales. Duplicar un plan y las compras quedan fuera de esta entrega.
+
+## Completar una receta en F4.2
+
+La indicación «Borrador» describe el contenido. Puede aparecer en una receta ya sincronizada. Tras resolver alternativas, retirar la nota de revisión, completar las cantidades y guardar al menos un ingrediente y un paso, se puede elegir la receta si el catálogo y la sincronización permiten usarla. El contador de cada categoría, la generación, la regeneración y las sustituciones manuales o aleatorias comparten esta restricción. Quitar un paso o ingrediente imprescindible devuelve la receta a borrador sin alterar los planes ya guardados.
+
+La [importación incremental](F4.2.md#importación-incremental) omite las coincidencias activas sin completarlas ni modificar sus categorías. Las similitudes solo orientan la revisión.

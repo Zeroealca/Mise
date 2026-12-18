@@ -15,3 +15,9 @@ coverage/
 *.p12
 *.pfx
 apps/api/src/generated/
+
+# Personal staging data and local dry-run output
+/mise-recetario-import.json
+/mise-recetario-informe.json
+/apps/api/test/import-recipes.mjs
+/docs/IMPORT-RECIPES.md

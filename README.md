@@ -1,6 +1,16 @@
 # Mise — Todo en su lugar
 
-[F3 cerrada técnicamente](docs/ROADMAP.md#cierre-técnico-de-f3) y [F3.1 completada](docs/VERIFY-F3.1.md). Al verificar F4 se comprobaron las cuatro migraciones hasta planes en Neon de desarrollo. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación manual de F2 y F3 se difiere a F4. Consulta el [estado del proyecto](docs/ROADMAP.md).
+[F3 cerrada técnicamente](docs/ROADMAP.md#cierre-técnico-de-f3) y [F3.1 completada](docs/VERIFY-F3.1.md). Neon de desarrollo tiene las cinco migraciones hasta borradores de recetas aplicadas y verificadas. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación funcional del propietario sigue pendiente. Consulta el [estado del proyecto](docs/ROADMAP.md).
+
+## Recetas incompletas e importación F4.2
+
+Guarda una receta con nombre y categoría. El recetario señala los datos pendientes y permite completarlos sin conexión. Solo las recetas completas aparecen en las opciones del planificador. Usa clientes actualizados en todos los dispositivos y conserva los datos del navegador.
+
+Para simular una [importación incremental](docs/F4.2.md#importación-incremental) en una base ya compatible, indica el archivo local y el UUID del espacio personal. El informe puede contener datos privados.
+
+```sh
+pnpm import:recipes --file "$FILE" --workspace "$WORKSPACE_ID" --dry-run
+```
 
 ## Planificador F4
 
