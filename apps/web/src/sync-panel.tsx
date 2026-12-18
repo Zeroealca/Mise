@@ -13,6 +13,8 @@ import {
 } from "@mise/sync";
 import {
   recipeSchema,
+  planSchema,
+  rules,
   ingredientSchema,
   categories,
   units,
@@ -21,6 +23,7 @@ import {
 import { allowed, grants, type Denial } from "./access";
 import { request } from "./session";
 
+import Planner from "./plans";
 const Cookbook = lazy(() => import("./recipes"));
 const labels: Record<State, string> = {
   changed: "Cambio de cuenta",
@@ -56,6 +59,10 @@ export function SyncPanel({
 }) {
   const reasons: Record<string, string> = {
     ...recipeErrors,
+    "missing-source":
+      "Sincroniza las recetas e ingredientes pendientes o sustituye los platos afectados.",
+    "locked-entry":
+      "La versión del servidor tiene un plato bloqueado. Compara ambas versiones antes de elegir. Para sustituirlo, conserva primero su ficha al desbloquearlo y después cambia el plato.",
     "invalid-data": "Los datos no son válidos.",
     "invalid-version": "La versión no es válida.",
     "too-large": "La operación supera el tamaño permitido.",
@@ -68,6 +75,7 @@ export function SyncPanel({
   };
   const [db] = useState(() => new LocalStore(account));
   const [state, setState] = useState<State>("busy");
+  const [planning, setPlanning] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [warning, setWarning] = useState("");
   const [pending, setPending] = useState<number | null>(null);
@@ -111,6 +119,49 @@ export function SyncPanel({
         if (!value) return "Eliminado";
         const item = ingredientSchema.safeParse(value);
         if (item.success) return item.data.name;
+        const plan = planSchema.safeParse(value);
+        if (plan.success) {
+          const p = plan.data;
+          return [
+            p.name,
+            p.people + " personas · " + rules[p.rule],
+            ...p.entries.map(
+              (e) =>
+                e.date +
+                " · " +
+                categories[e.meal] +
+                " · " +
+                p.snapshots[e.snapshot]!.name +
+                " [" +
+                (e.snapshot + 1) +
+                "]" +
+                (e.locked ? " (bloqueado)" : ""),
+            ),
+            ...p.snapshots.map((s, k) =>
+              [
+                "[" +
+                  (k + 1) +
+                  "] " +
+                  s.name +
+                  " · v" +
+                  s.version +
+                  " · " +
+                  s.portions +
+                  " porciones · " +
+                  (s.calories ?? "—") +
+                  " kcal por persona",
+                ...s.ingredients.map((i, j) =>
+                  [s.names[j], i.quantity, units[i.unit], i.note]
+                    .filter(Boolean)
+                    .join(" "),
+                ),
+                ...s.steps.map(
+                  (step) => step.position + 1 + ". " + step.instruction,
+                ),
+              ].join("\n"),
+            ),
+          ].join("\n");
+        }
         const recipe = recipeSchema.safeParse(value);
         if (!recipe.success) return JSON.stringify(value);
         const r = recipe.data;
@@ -227,7 +278,20 @@ export function SyncPanel({
         <p>Pendientes: {pending ?? "…"}</p>
       </div>
       <Suspense fallback={<p>Cargando recetario…</p>}>
-        <Cookbook db={db} report={setDirty} />
+        <button
+          className="secondary"
+          onClick={() => {
+            if (!dirty || confirm("¿Descartar los cambios sin guardar?"))
+              setPlanning(!planning);
+          }}
+        >
+          {planning ? "Volver al recetario y a ingredientes" : "Planes"}
+        </button>
+        {planning ? (
+          <Planner db={db} report={setDirty} />
+        ) : (
+          <Cookbook db={db} report={setDirty} />
+        )}
       </Suspense>
       {warning && <p role="alert">{warning}</p>}
       {copyCount > 0 && <RecoveryArchive db={db} count={copyCount} />}
@@ -241,16 +305,36 @@ export function SyncPanel({
                 ? "Operación incompatible. Conserva los datos del navegador hasta disponer de una versión compatible."
                 : "Rechazado"}
           </strong>
-          <p className="whitespace-pre-wrap">Local: {i.local}</p>
-          <p className="whitespace-pre-wrap">Servidor: {i.remote}</p>
+          {i.entity === "plan" ? (
+            (
+              [
+                ["Local", i.local],
+                ["Servidor", i.remote],
+              ] as const
+            ).map(([label, value]) => (
+              <details key={label}>
+                <summary>
+                  {label} · {value.split("\n")[0]}
+                </summary>
+                <p className="whitespace-pre-wrap">{value}</p>
+              </details>
+            ))
+          ) : (
+            <>
+              <p className="whitespace-pre-wrap">Local: {i.local}</p>
+              <p className="whitespace-pre-wrap">Servidor: {i.remote}</p>
+            </>
+          )}
           {i.reason && (
             <p>{reasons[i.reason] ?? "Revisa los datos de la operación."}</p>
           )}
           {i.status === "rejected" && !i.remoteVersion && i.hasPayload && (
             <p>
-              {i.entity === "recipe"
-                ? "Edita la receta en el recetario y guarda las correcciones. Después elige «Conservar mi edición» para volver a enviarla."
-                : "Corrige el nombre en Ingredientes o reemplaza el ingrediente en las recetas vinculadas antes de descartar el alta."}
+              {i.entity === "plan"
+                ? "Revisa las dependencias y usa «Conservar mi edición» para reintentar el plan."
+                : i.entity === "recipe"
+                  ? "Edita la receta en el recetario y guarda las correcciones. Después elige «Conservar mi edición» para volver a enviarla."
+                  : "Corrige el nombre en Ingredientes o reemplaza el ingrediente en las recetas vinculadas antes de descartar el alta."}
             </p>
           )}
           {i.status !== "incompatible" &&
@@ -299,9 +383,11 @@ export function SyncPanel({
                       ? "Restaurar explícitamente"
                       : "Conservar mi edición"
                     : choice === "discard"
-                      ? i.entity === "recipe"
-                        ? "Descartar receta local"
-                        : "Descartar ingrediente local"
+                      ? i.entity === "plan"
+                        ? "Descartar plan local"
+                        : i.entity === "recipe"
+                          ? "Descartar receta local"
+                          : "Descartar ingrediente local"
                       : i.deleted
                         ? "Aceptar eliminación remota"
                         : "Aceptar versión del servidor"}

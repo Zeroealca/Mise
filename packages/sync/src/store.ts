@@ -496,6 +496,10 @@ export class LocalStore extends Dexie {
           continue;
         }
         size += new TextEncoder().encode(JSON.stringify(entry.op)).length + 1;
+        if (entry.op.entity === "plan") {
+          if (!batch.length) batch.push(entry);
+          break;
+        }
         if (size > 64000) break;
         batch.push(entry);
       }

@@ -93,6 +93,12 @@ class SyncController {
     );
   }
   @Post("push")
+  @ApiHeader({
+    name: "X-Mise-Plan",
+    required: false,
+    description:
+      "1 para un plan aislado de hasta 1 000 000 bytes. Fechas YYYY-MM-DD. Cada entrada referencia snapshots por índice. missing-source requiere sincronizar las dependencias.",
+  })
   @HttpCode(200)
   @ApiBody({
     schema: syncDocs.push,
@@ -103,7 +109,13 @@ class SyncController {
   push(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
     this.check(req);
     const parsed = pushSchema.safeParse(body);
-    if (!parsed.success) throw new BadRequestException();
+    if (
+      !parsed.success ||
+      (req.headers["x-mise-plan"] === "1" &&
+        (parsed.data.operations.length !== 1 ||
+          parsed.data.operations[0]?.entity !== "plan"))
+    )
+      throw new BadRequestException();
     return this.service.push(
       req.identity.id,
       parsed.data.workspaceId,

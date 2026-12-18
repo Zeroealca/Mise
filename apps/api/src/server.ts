@@ -68,10 +68,17 @@ export async function createServer() {
     }
     return auth.handle(req, res);
   });
+  app.useBodyParser("json", {
+    limit: "1mb",
+    type: (req: IncomingMessage) =>
+      req.url === "/api/sync/push" &&
+      req.headers["x-mise-plan"] === "1" &&
+      req.headers["content-type"] === "application/json",
+  });
   app.useBodyParser("json", { limit: "64kb" });
   const config = new DocumentBuilder()
     .setTitle("Mise")
-    .setVersion("2.2")
+    .setVersion("4")
     .addCookieAuth(
       process.env.BETTER_AUTH_URL?.startsWith("https:")
         ? "__Secure-better-auth.session_token"

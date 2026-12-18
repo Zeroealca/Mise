@@ -1,3 +1,4 @@
+import { planSchema } from "./plans.js";
 import { ingredientSchema, recipeSchema } from "./recipes.js";
 import { z } from "zod";
 export const protocol = 2;
@@ -14,6 +15,7 @@ export type Registry = ReadonlyMap<string, Adapter>;
 const canWrite: Adapter["canWrite"] = (role) => role === "OWNER";
 export const entities: Registry = new Map<string, Adapter>([
   ["ingredient", { schema: ingredientSchema, canWrite }],
+  ["plan", { schema: planSchema, canWrite }],
   ["recipe", { schema: recipeSchema, canWrite }],
 ]);
 export const operationSchema = z.strictObject({
@@ -71,7 +73,8 @@ export function problem(registry: Registry, op: Operation) {
   )
     return "invalid-data";
   if (
-    encodeURIComponent(JSON.stringify(op)).replace(/%../g, "x").length > 16000
+    encodeURIComponent(JSON.stringify(op)).replace(/%../g, "x").length >
+    (op.entity === "plan" ? 1000000 : 16000)
   )
     return "too-large";
   return null;
@@ -132,6 +135,10 @@ export const makeSyncDocs = (): Record<"push" | "page" | "results", object> => {
         operations: z
           .array(
             z.union([
+              operationSchema.extend({
+                entity: z.literal("plan"),
+                payload: planSchema.nullable(),
+              }),
               operationSchema.extend({
                 entity: z.literal("recipe"),
                 payload: recipeSchema.nullable(),

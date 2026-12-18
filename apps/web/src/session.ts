@@ -18,6 +18,11 @@ export async function request(
       ...(signal ? [signal] : []),
     ]),
     headers: {
+      ...(path === "/sync/push" &&
+      (body as { operations?: { entity: string }[] })?.operations?.[0]
+        ?.entity === "plan"
+        ? { "X-Mise-Plan": "1" }
+        : {}),
       ...(body ? { "Content-Type": "application/json" } : {}),
       ...(context
         ? { "X-Mise-Sync": String(protocol), "X-Mise-Context": context }

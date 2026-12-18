@@ -1,3 +1,4 @@
+import { persistPlan } from "../plans/persist.js";
 import { persist } from "../recipes/persist.js";
 import {
   Injectable,
@@ -177,7 +178,12 @@ export class SyncService {
         result.reason = current?.deletedAt ? "restore-required" : "not-deleted";
       } else {
         const now = new Date();
-        const reason = await persist(tx, workspaceId, op, now);
+        const reason = await (op.entity === "plan" ? persistPlan : persist)(
+          tx,
+          workspaceId,
+          op,
+          now,
+        );
         if (reason) {
           result.status = "rejected";
           result.reason = reason;

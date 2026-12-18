@@ -75,6 +75,7 @@ enum WorkspaceRole {
 
 model Workspace {
   recipes         Recipe[]
+  plans           MealPlan[]
   ingredients     Ingredient[]
   id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name            String
@@ -169,6 +170,7 @@ model Recipe {
   deletedAt   DateTime?          @db.Timestamptz(3)
   ingredients RecipeIngredient[]
   steps       RecipeStep[]
+  snapshots   PlanSnapshot[]
 
   @@id([workspaceId, id])
   @@index([workspaceId, updatedAt])
@@ -204,4 +206,62 @@ model RecipeStep {
   @@id([workspaceId, recipeId, id])
   @@unique([workspaceId, recipeId, position])
   @@map("recipe_steps")
+}
+
+enum RepeatRule {
+  NO_REPEAT_WEEK
+  NO_REPEAT_PLAN
+  ALLOW_REPEAT
+}
+
+model MealPlan {
+  workspaceId String         @db.Uuid
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  id          String         @db.Uuid
+  name        String
+  start       DateTime       @db.Date
+  weeks       Int
+  people      Int
+  meals       Category[]
+  rule        RepeatRule
+  version     Int
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
+  deletedAt   DateTime?      @db.Timestamptz(3)
+  snapshots   PlanSnapshot[]
+
+  @@id([workspaceId, id])
+  @@index([workspaceId, updatedAt])
+  @@map("meal_plans")
+}
+
+model PlanSnapshot {
+  workspaceId String          @db.Uuid
+  planId      String          @db.Uuid
+  plan        MealPlan        @relation(fields: [workspaceId, planId], references: [workspaceId, id], onDelete: Cascade)
+  position    Int
+  recipeId    String          @db.Uuid
+  recipe      Recipe          @relation(fields: [workspaceId, recipeId], references: [workspaceId, id], onDelete: NoAction)
+  data        Json
+  entries     MealPlanEntry[]
+
+  @@id([workspaceId, planId, position])
+  @@index([workspaceId, recipeId])
+  @@map("plan_snapshots")
+}
+
+model MealPlanEntry {
+  workspaceId String       @db.Uuid
+  planId      String       @db.Uuid
+  id          String       @db.Uuid
+  date        DateTime     @db.Date
+  meal        Category
+  locked      Boolean
+  snapshot    Int
+  source      PlanSnapshot @relation(fields: [workspaceId, planId, snapshot], references: [workspaceId, planId, position], onDelete: Cascade)
+
+  @@id([workspaceId, planId, id])
+  @@unique([workspaceId, planId, date, meal])
+  @@index([workspaceId, planId, snapshot])
+  @@map("meal_plan_entries")
 }
