@@ -4,7 +4,7 @@ Cada fase requiere revisión antes de iniciar la siguiente. F0 aprobada por el u
 - [x] F1: esquema Prisma, migraciones, Better Auth, Google opcional por env, workspace personal, guards, Swagger. Tests de aislamiento, sesión y registro. Sin credenciales reales.
 - [x] F2: [cierre técnico](#cierre-definitivo-de-f2) con aceptación manual diferida a F4. Dexie, app shell PWA, outbox, bootstrap/push/pull, conflictos, estados de sync y separación por cuenta. Probar dos clientes, pérdida de respuesta, duplicados, concurrencia, borrado, cursor expirado, backend caído, recarga offline. No avanzar si hay pérdida de datos.
 - [x] F3: [cerrada técnicamente](#cierre-técnico-de-f3). F3.1 completada. Los [diez criterios de aceptación manual](#criterios-de-aceptación-manual-de-f3) y los recorridos adicionales se difieren a F4.
-- [ ] F4: generador con semilla opcional para pruebas, restricciones, detección de inviabilidad, snapshots, calendario, edición y regeneración atómica. Probar bloqueos, reglas globales y fechas locales sin desfases UTC.
+- [x] F4: [cierre técnico](#cierre-técnico-de-f4) con aceptación manual pendiente. Generador con semilla opcional para pruebas, restricciones, detección de inviabilidad, snapshots, calendario, edición y regeneración atómica. Probar bloqueos, reglas globales y fechas locales sin desfases UTC.
 - [ ] F5: compras derivadas, checks, manuales, PDF local y respaldo JSON. Probar cambios de cantidades, unidades incompatibles, kcal desconocidas, PDF offline y restauración validada.
 - [ ] F6: UX responsive, accesibilidad, tema, instalación y actualizaciones PWA, E2E con red interrumpida, seguridad, documentación de deploy. Verificar Vercel/Render/Neon y OAuth con credenciales aportadas por usuario; no desplegar sin autorización.
 - [ ] V2 (fuera de alcance): favoritos ponderados, invitaciones y espacios compartidos.
@@ -197,3 +197,7 @@ Correcciones locales de F3-01 a F3-04 listas para verificación. Se conserva el 
 ## Verificación final de F4.1
 
 [Dictamen favorable con observaciones no bloqueantes](VERIFY-F4.1.md). Pasaron 62/62 pruebas y 2/2 offline, respaldo restaurado y migración exclusiva de planes verificada en Neon sin drift ni cambios en las doce tablas anteriores. Pendientes los diez criterios de F2, cinco recorridos de F3 y los de F4. F5 sin iniciar.
+
+## Cierre técnico de F4
+
+**F4 cerrada técnicamente y F4.1 completada.** [CI de main](https://github.com/Zeroealca/Mise/actions/runs/50206756925) aprobó 4841324 con la implementación cb76a2d. Se mantienen abiertas todas las comprobaciones del propietario de F2, F3 y F4. Conservar el respaldo previo a F4 hasta la aceptación. Sin inicio de F5 ni despliegues.

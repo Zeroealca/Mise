@@ -1,12 +1,26 @@
 # Mise — Todo en su lugar
 
-[F3 cerrada técnicamente](docs/ROADMAP.md#cierre-técnico-de-f3) y [F3.1 completada](docs/VERIFY-F3.1.md). Neon de desarrollo tiene las cuatro migraciones hasta F4 aplicadas y verificadas. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación manual de F2 y F3 se difiere a F4. Consulta el [estado del proyecto](docs/ROADMAP.md).
+[F3 cerrada técnicamente](docs/ROADMAP.md#cierre-técnico-de-f3) y [F3.1 completada](docs/VERIFY-F3.1.md). Al verificar F4 se comprobaron las cuatro migraciones hasta planes en Neon de desarrollo. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación manual de F2 y F3 se difiere a F4. Consulta el [estado del proyecto](docs/ROADMAP.md).
 
 ## Planificador F4
 
+[F4 cerrada técnicamente y F4.1 completada](docs/ROADMAP.md#cierre-técnico-de-f4). Antes de abrir datos personales, usa una versión de la API y la web compatible con el esquema y los datos actuales de desarrollo. Si la base avanzó más allá de F4, reserva el commit de F4 para un entorno aislado con las cuatro migraciones de esta entrega. Con nvm cargado, pnpm 11.21.0 y el .env existente, ejecuta desde la raíz de la versión compatible.
+
+```sh
+(
+  set -e
+  nvm use 24.14.0
+  unset TEST_DATABASE_URL DATABASE_URL DIRECT_URL NODE_ENV
+  pnpm install --frozen-lockfile
+  pnpm dev
+)
+```
+
+Abre [Mise](http://localhost:5173/) y sigue la [prueba con el recetario personal](docs/F4.md#prueba-con-el-recetario-personal). Detén los servidores con Ctrl+C. Para probar recargas totalmente offline usa la PWA compilada en el entorno aislado.
+
 Con la cuenta habitual sincronizada, abre **Planes → Nuevo plan**. Elige de 1 a 52 semanas y al menos una comida. La generación usa el recetario local. Con pocas recetas, elige expresamente «Permitir repeticiones» o añade las que falten. Abre el nombre del plato para ver su ficha histórica. Los cambios se guardan en este dispositivo antes de enviarse al servidor.
 
-Consulta el [informe y la guía de aceptación](docs/F4.md). Consulta la [verificación técnica](docs/VERIFY-F4.1.md). Usa una copia limpia de main para evitar mezclar cambios locales de otras fases. Conserva el .env existente y evita ejecutar migraciones al arrancar. La aceptación del propietario sigue pendiente.
+Consulta la [guía de aceptación](docs/F4.md) y la [verificación técnica](docs/VERIFY-F4.1.md). Conserva el .env existente y evita ejecutar migraciones al arrancar. La aceptación del propietario sigue pendiente.
 
 ## Desarrollo con Neon sin Docker
 

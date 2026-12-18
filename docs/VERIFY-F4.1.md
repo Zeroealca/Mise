@@ -32,3 +32,11 @@ Se creó un respaldo directo de datos y esquema con pg_dump 17 en formato person
 Tras repetir las comprobaciones se aplicó solo `20261217120000_plans` por DIRECT_URL con Prisma migrate deploy. Status al día, cuatro checksums correctos y diff vacío. En ambas conexiones se verificaron meal_plans, meal_plan_entries y plan_snapshots vacías, nueve restricciones validadas, cuatro FK sin filas huérfanas posibles y siete índices válidos. Las huellas ordenadas del contenido de las doce tablas anteriores coincidieron con el respaldo, incluidos usuarios, espacios, recetas, ingredientes, líneas, pasos, eventos, recibos y cursores. Sin cambios en user_workspace ni en su función. No se ejecutaron suites ni se insertaron datos de prueba en Neon.
 
 La [hoja de ruta](ROADMAP.md) registra el cierre y la aceptación manual pendiente.
+
+## CI de main
+
+La [primera ejecución](https://github.com/Zeroealca/Mise/actions/runs/50205959143) aprobó las regresiones de planes. R1 agotó la espera de 4 s del encabezado de ingreso tras salir y R4 agotó 30 s. Varias suites de Chrome mostraron latencias altas simultáneas. Para reducir la competencia por recursos, pnpm test ejecuta los archivos en serie. Se mantienen límites, aserciones, cobertura y carreras concurrentes dentro de cada prueba. La suite local completa y la [ejecución posterior](https://github.com/Zeroealca/Mise/actions/runs/50206756925) pasaron. La duración sigue dependiendo de la carga del runner.
+
+## Alcance temporal
+
+El resultado de cero migraciones pendientes y ausencia de drift corresponde al corte inmediatamente posterior a F4. Durante CI el entorno de desarrollo avanzó por otra operación. Una lectura posterior confirmó una quinta migración externa a esta entrega y coincidencia de las huellas originales de recetas (campos de F4), ingredientes, eventos y recibos. La base actual ya no equivale al esquema aislado de F4. Para la aceptación personal se requiere la versión compatible con el destino. CI verifica exclusivamente la entrega publicada.
