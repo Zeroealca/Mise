@@ -260,3 +260,10 @@ La entrada de F6.0 anterior registra el estado al terminar la inspección. El pr
 - F6.7 · Preparación y despliegue. Conservar las validaciones pendientes de Vercel, Render, Neon, proxy, cookies y OAuth. Requiere autorización expresa antes de desplegar.
 
 F6.2 y siguientes sin iniciar. La evidencia técnica de F6.1 no sustituye la aceptación del propietario.
+
+## F7.0 · Prioridad vigente del 19 de diciembre de 2026
+
+Se prioriza preparar el despliegue personal. F6.2–F6.5 se aplazan hasta después del despliegue y uso real. Se conserva la planificación anterior como historial y la aceptación funcional sigue pendiente.
+
+- [x] [Revisión independiente local de F6.1 y diagnóstico de producción](F7.0.md) sobre 7025af4 confirmado en main remoto. PostgreSQL 17.12 aislado, Chrome 159, 92/92 generales y 2/2 offline sin omisiones. Instalación congelada, formato, lint, tipos, build, audit y diff correctos. Aviso de tamaño en Vite.
+- [ ] Antes del piloto, restringir altas, validar proxy, cookies, Google, límites de acceso, arranque frío, cuotas y recuperación. Publicación aplazada. Sin autorización de cambios productivos, migraciones remotas ni despliegue.
