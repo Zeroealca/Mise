@@ -31,3 +31,9 @@ El propietario puede cambiar nombre, personas y regla. Si la regla exige cambiar
 La indicación «Borrador» describe el contenido. Puede aparecer en una receta ya sincronizada. Tras resolver alternativas, retirar la nota de revisión, completar las cantidades y guardar al menos un ingrediente y un paso, se puede elegir la receta si el catálogo y la sincronización permiten usarla. El contador de cada categoría, la generación, la regeneración y las sustituciones manuales o aleatorias comparten esta restricción. Quitar un paso o ingrediente imprescindible devuelve la receta a borrador sin alterar los planes ya guardados.
 
 La [importación incremental](F4.2.md#importación-incremental) omite las coincidencias activas sin completarlas ni modificar sus categorías. Las similitudes solo orientan la revisión.
+
+## Compras de F5
+
+Desde un plan se puede elegir día, semana desde el inicio del plan, intervalo inclusivo o duración completa. Cada intervalo tiene su propio progreso. Los ingredientes aparecen por orden alfabético, sin exigir categorías de supermercado. Se permite copiar la lista, apartar necesidades, anotar la cantidad total comprada y mantener productos manuales. Los sobrantes se conservan aunque cambie la demanda. Editar compras deja intacto el plan.
+
+La impresión local A4 ofrece calendario, compras y fichas históricas. El respaldo portátil cubre los datos visibles guardados. Importar crea copias tras una vista previa. Ver [F5](F5.md).

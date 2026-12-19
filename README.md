@@ -1,6 +1,6 @@
 # Mise — Todo en su lugar
 
-[F3 cerrada técnicamente](docs/ROADMAP.md#cierre-técnico-de-f3) y [F3.1 completada](docs/VERIFY-F3.1.md). Neon de desarrollo tiene las cinco migraciones hasta borradores de recetas aplicadas y verificadas. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación funcional del propietario sigue pendiente. Consulta el [estado del proyecto](docs/ROADMAP.md).
+[F3 cerrada técnicamente](docs/ROADMAP.md#cierre-técnico-de-f3) y [F3.1 completada](docs/VERIFY-F3.1.md). Neon de desarrollo tiene las seis migraciones hasta compras aplicadas y verificadas. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación funcional del propietario sigue pendiente. Consulta el [estado del proyecto](docs/ROADMAP.md).
 
 ## Recetas incompletas e importación F4.2
 
@@ -178,3 +178,9 @@ pnpm test
 El despliegue queda pendiente. La arquitectura prevista usa Vercel para la SPA, Render para la API y Neon para PostgreSQL. Ver [arquitectura](docs/ARCHITECTURE.md) y [plan](docs/ROADMAP.md).
 
 En la verificación con Firefox de Playwright se utilizó la recuperación manual tras alternar la red simulada. En Chrome y WebKit se verificó la reconexión automática. El ensayo de WebKit no sustituye una prueba en Safari real.
+
+## Compras, impresión y respaldo local (F5)
+
+En Planes abre un plan y pulsa **Lista de compras y PDF**. Elige las fechas, registra lo comprado o añade productos. Para obtener el PDF selecciona las secciones y usa **Guardar como PDF** en el diálogo de impresión A4. Para transferir datos usa **Respaldo JSON** en la cuenta activa. La importación crea copias y requiere confirmación.
+
+La sexta migración se aplicó y verificó en Neon. Actualiza la API y todas las pestañas antes de crear compras. Los clientes antiguos no reconocen los eventos de compras. Consulta [modelo, límites y aceptación](docs/F5.md) y [verificación de F5.2](docs/VERIFY-F5.2.md).

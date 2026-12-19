@@ -213,3 +213,25 @@ La migración de borradores se ensayó en PostgreSQL temporal antes de aplicarla
 ## F4.2 · Consolidación de recetas incompletas e importación
 
 [Informe y procedimiento](F4.2.md). Sobre el cierre f25d912, las 64 pruebas existentes y seis regresiones nuevas pasaron sin omisiones. Las dos pruebas offline también pasaron. Node 24.14.0 y pnpm 11.21.0. Instalación congelada, formato, lint, tipos, build, auditoría y revisión del diff superados. El ensayo desde F4 poblada conservó las quince tablas y el ensayo desde cero aplicó las cinco migraciones. El historial de desarrollo coincide con los cinco archivos SQL. La revisión de Neon fue de solo lectura, sin reimportación. La aceptación funcional del propietario sigue pendiente. F5 sin iniciar.
+
+## F5 · Implementación local en revisión
+
+[Informe, mediciones y guía de aceptación](F5.md). PostgreSQL 17 aislado desde cero y desde F4.2 poblada, sin drift y con huellas previas conservadas. Con Node 24.14.0 y pnpm 11.21.0 pasaron 75/75 pruebas generales y 2/2 offline sin omisiones. Chrome 159 generó PDF A4 de 1, 2 y 34 páginas sin conexión, recuperó compras tras recarga y comprobó el reintento tras perder el acuse. Se verificaron la copia JSON con vista previa, la reversión local y los conflictos por producto.
+
+Se mantienen las aceptaciones manuales anteriores y la de F5 pendientes. Sin migración remota, CI remoto ni autorización de F6.
+
+## F5 · Auditoría técnica independiente
+
+[Auditoría y reproducciones](AUDIT-F5.md). **NO APROBADO** por persistencia del documento de impresión entre sesiones cuando no llega afterprint y sustitución de una compra desde un formulario obsoleto. Pasaron 75/75 pruebas generales y 2/2 offline. PostgreSQL 17 local sin drift en dos rutas y con las quince tablas previas conservadas. Pendientes correcciones, regresiones, nueva verificación y todas las aceptaciones del propietario. Sin acceso a Neon ni inicio de F6.
+
+## F5.1 · Estabilización local de impresión y compras
+
+[Informe, regresiones y límites](F5.1.md). F5-01 y F5-02 reproducidos antes del cambio y corregidos localmente. Pasaron 86/86 pruebas generales y 2/2 offline sin omisiones, con once regresiones nuevas. PostgreSQL 17.12 desde cero y desde F4.2 poblada, seis migraciones intactas, sin drift y con las quince tablas anteriores conservadas. F5 sigue abierta a la espera de verificación independiente. Pendientes todas las aceptaciones funcionales del propietario. Sin acceso a Neon ni inicio de F6.
+
+## Verificación independiente de F5.1
+
+[NO APROBADO](VERIFY-F5.1.md). Pasaron 86/86 pruebas generales y 2/2 offline. F5-01 y F5-02 verificados. F5-05 bloquea el cierre por pérdida de edición manual. Seis migraciones verificadas solo en local. Neon, publicación y aceptaciones pendientes. F6 sin iniciar.
+
+## F5.2 · Estabilización local de productos manuales
+
+[F5-05 reproducido y corregido](F5.2.md). Cinco regresiones adicionales y comprobaciones de privacidad ampliadas. Pasaron 91/91 pruebas generales y 2/2 offline sin omisiones. PostgreSQL 17.12 aislado, seis migraciones y esquema intactos, sin drift. F5 continúa abierta, pendiente de verificación independiente. Se mantienen pendientes Neon, publicación y aceptaciones funcionales de F2, F3, F4, F4.2 y F5. F6 sin iniciar.

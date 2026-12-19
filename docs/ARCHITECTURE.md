@@ -192,3 +192,25 @@ La migración `20261218000000_recipe_drafts` añade `recipes.pendingReview` null
 `recipeSchema` admite borradores. `plannableRecipeSchema` exige líneas resueltas, pasos y ausencia de revisión. Las fichas de planes usan el segundo contrato. La elegibilidad de nuevas selecciones se resuelve con el catálogo local disponible antes de calcular Hall. No se reevalúan las fichas históricas contra la receta de hoy. Se conservan la protección de bloqueos de F4.1 y las comprobaciones de referencias del servidor.
 
 Se mantiene Dexie v4, protocolo 2 y formato 1. No cambian las tablas locales, los índices, la outbox ni la resolución de conflictos por agregado. El concepto de receta incompleta es independiente del overlay de ediciones sin confirmar. El contrato de contenido se amplía y exige actualizar los lectores antiguos. La CLI de servidor reutiliza `SyncService.pushInTransaction` sin añadir rutas HTTP. Véase [transacción y compatibilidad](F4.2.md).
+
+## F5 · Compras y portabilidad
+
+Cada intervalo es una proyección de MealPlan y de los ShoppingItem del mismo workspace, plan y listId. La migración aditiva 20261218120000_shopping crea shopping_items con clave compuesta, FK al plan, índice por lista y versión positiva. El contrato Zod shopping separa manuales de estados derivados. Solo las filas editadas generan eventos. Se conserva el protocolo 2, formato 1 y Dexie v4. Un cliente anterior desconoce shopping y puede detener el pull. Actualizar todos los clientes antes de generar eventos de F5.
+
+Las fechas y UUID deterministas se validan en el servidor bajo el bloqueo del workspace. El bootstrap y pull usan los eventos existentes. La importación local confirma toda la copia con la outbox en una transacción Dexie. Cada operación se valida y sincroniza después según F2. El módulo de impresión usa DOM de texto y CSS local, se precachea y se carga al imprimir. Workbox reclama las pestañas al activar el worker para que la primera visita instalada pueda cargar módulos sin conexión. Se conserva la confirmación de actualización.
+
+Véanse [contratos, algoritmo, límites y pruebas](F5.md).
+
+### F5.1 · Ámbito de impresión y revisión del total comprado
+
+Account expone la señal de cancelación de la autorización activa mediante AuthorizationLifetime. La impresión se limita a esa señal, a la cuenta y workspace de LocalStore y a la generación que verifica allowed. La lista cancela una solicitud anterior, la carga diferida comprueba su vigencia antes de publicar y el documento retira su propio nodo y escuchas al invalidarse. La propiedad temporal del nodo no depende de recibir afterprint. El diálogo y los archivos externos quedan fuera de la aplicación.
+
+El editor de cantidades conserva la fila de apertura y su EditContext por producto dentro de la lista. La proyección puede cambiar durante la edición. Se vuelve a comparar versión local, revisión remota y UUID de borrador al enviar. Aplicar una divergencia exige revisar la propuesta frente al total vigente. Una segunda modificación invalida esa revisión. El guardado sigue pasando por LocalStore.write y la misma outbox transaccional. Véase [F5.1](F5.1.md).
+
+## Verificación independiente de F5.1
+
+El total comprado conserva su revisión en Checklist. El formulario manual se vuelve a montar al cambiar baseVersion y pierde los campos sin enviar antes de que puedan llegar a Dexie. Véase [F5-05](VERIFY-F5.1.md).
+
+## F5.2 · Campos del producto manual
+
+[Política de edición](F5.2.md). Checklist separa la revisión inicial, los campos sin enviar y la fila reactiva por UUID dentro del intervalo. Compara nombre, nota y medida (cantidad y unidad juntas) con la base antes de usar el contexto vigente. El total comprado conserva su propia revisión. No se persiste la edición sin guardar al desmontar la lista.
