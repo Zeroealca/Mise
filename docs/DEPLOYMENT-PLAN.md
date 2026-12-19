@@ -44,17 +44,17 @@ Preparar un destino PostgreSQL 17 separado, sin compartir sesiones, clientes OAu
 
 ## F7.3 · Preparación de proveedores y Google
 
-Desde la raíz, Node 24.14.0 y pnpm 11.21.0 de referencia. Verificar la versión efectiva en cada proveedor. Instalar también dependencias de desarrollo para compilar. No omitir postinstall, que genera Prisma.
+Desde la raíz, Node 24.14.0 y pnpm 11.21.0 de referencia. Verificar la versión efectiva en cada proveedor. Instalar también dependencias de desarrollo para compilar. Desde F7.1.1, el build raíz ejecuta `pnpm db:generate` antes de `tsc -b`, incluso si postinstall no se ejecutó. Este paso solo genera el cliente y no aplica migraciones. No usar el build filtrado de la API como sustituto del build raíz.
 
 ```sh
 node --version
 pnpm --version
-pnpm install --frozen-lockfile
+pnpm install --prod=false --frozen-lockfile
 pnpm build
 ```
 
-- Render Free, servicio Node, raíz del monorepo, build `pnpm install --frozen-lockfile && pnpm build`, inicio `pnpm --filter @mise/api start`. Fijar NODE_VERSION y habilitar la versión pnpm del proyecto. Si el build omite herramientas de desarrollo, usar `pnpm install --prod=false --frozen-lockfile`. Desactivar despliegues automáticos. [Servicio web](https://render.com/docs/web-services) y [limitaciones gratuitas](https://render.com/docs/free).
-- Vercel Hobby, raíz del repositorio, preset Other, Node 24.x compatible, usar packageManager con Corepack. [vercel.json](../vercel.json) define instalación, build, salida apps/web/dist y [función Node](../api/gateway.js). No publicar el directorio raíz como estático. Reservar el alias estable de producción antes de configurar los orígenes. No usar URLs efímeras. Las rutas SPA actuales son /, /ingresar y /registro. Los recursos y worker conservan sus rutas. [Runtime](https://vercel.com/docs/functions/runtimes/node-js), [rewrites](https://vercel.com/docs/rewrites) y [cabeceras](https://vercel.com/docs/headers/request-headers).
+- Render Free, servicio Node, raíz del monorepo, build `pnpm install --prod=false --frozen-lockfile && pnpm build`, inicio `pnpm --filter @mise/api start`. Fijar NODE_VERSION y habilitar la versión pnpm del proyecto. Desactivar despliegues automáticos. [Servicio web](https://render.com/docs/web-services) y [limitaciones gratuitas](https://render.com/docs/free).
+- Vercel Hobby, raíz del repositorio, instalación `pnpm install --prod=false --frozen-lockfile`, build `pnpm build`, preset Other, Node 24.x compatible, usar packageManager con Corepack. [vercel.json](../vercel.json) define instalación, build, salida apps/web/dist y [función Node](../api/gateway.js). No publicar el directorio raíz como estático. Reservar el alias estable de producción antes de configurar los orígenes. No usar URLs efímeras. Las rutas SPA actuales son /, /ingresar y /registro. Los recursos y worker conservan sus rutas. [Runtime](https://vercel.com/docs/functions/runtimes/node-js), [rewrites](https://vercel.com/docs/rewrites) y [cabeceras](https://vercel.com/docs/headers/request-headers).
 - Google OAuth web personal, origen exacto del alias y retorno `https://<alias-de-produccion>/api/auth/callback/google`. Comprobar admisión del alias, audiencia, consentimiento y cuentas permitidas antes de usar datos reales. Solicitar solo identidad básica y correo. [Google](https://developers.google.com/identity/protocols/oauth2/web-server) y [Better Auth](https://better-auth.com/docs/authentication/google).
 
 Una función por solicitud API permite guardar el secreto de salto fuera del cliente. A diferencia de la estimación inicial, consume invocaciones, CPU y memoria. Hobby incluye un millón de invocaciones, 4 horas de CPU activa y 360 GB-h de memoria aprovisionada. Habilitar Fluid Compute y verificar presupuesto de 120 s, límite por defecto de 4,5 MB y streaming de respuestas grandes. [Cuotas](https://vercel.com/docs/plans/hobby) y [límites](https://vercel.com/docs/functions/limitations). Un acceso directo rechazado aún puede despertar Render. El secreto evita acceso a la aplicación, no el consumo de red ni la suspensión por abuso. Sin keep-alive.

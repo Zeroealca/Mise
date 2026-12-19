@@ -272,3 +272,8 @@ Se prioriza preparar el despliegue personal. F6.2–F6.5 se aplazan hasta despu�
 
 - [x] [Implementación y verificación local](F7.1.md) sobre 87b7c91. Google simulado, lista autorizada y revocación, función de proxy autenticada, límites y recuperación de arranque frío. PostgreSQL 17.12 aislado y Chrome 159. 98/98 generales y 2/2 offline sin omisiones. Instalación congelada, generación Prisma, formato, lint, tipos, build, audit y diff correctos. Persiste el aviso de tamaño.
 - [ ] [Plan F7.2–F7.6](DEPLOYMENT-PLAN.md). Sin iniciar F7.2. Verificar titularidad y vínculo Google antes de separar entornos con autorización. Pendientes proxy y cookies alojados, registros, OAuth real, suspensión y recuperación, cuotas y aceptación. No publicado.
+
+## F7.1.1 · Build reproducible
+
+- [x] [Generación explícita de Prisma antes de TypeScript](F7.1.md#f711--cliente-prisma-antes-de-typescript). TS2307 reproducido sobre 87b7c91. Regeneración sin reinstalar, producción limpia y VERCEL=1 verificados sin URL de base. Desarrollo, formato, lint, tipos, 98/98 generales, 2/2 offline, build, audit y diff correctos.
+- [ ] Validar los [comandos de producción](DEPLOYMENT-PLAN.md) en los proveedores tras autorización. Sin despliegue ni inicio de F7.2.

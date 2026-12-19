@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "tsc -b && pnpm --parallel --include-workspace-root --filter mise --filter \"./apps/*\" run watch",
     "watch": "tsc -b --watch --preserveWatchOutput",
-    "build": "tsc -b && pnpm --filter @mise/web build",
+    "build": "pnpm db:generate && tsc -b && pnpm --filter @mise/web build",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -19,7 +19,8 @@
     "import:recipes": "tsc -b apps/api && node --env-file-if-exists=.env apps/api/dist/import/cli.js",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
-    "postinstall": "pnpm --filter @mise/api exec prisma generate",
+    "db:generate": "pnpm --filter @mise/api exec prisma generate",
+    "postinstall": "pnpm db:generate",
     "db:migrate": "pnpm --filter @mise/api exec prisma migrate deploy"
   },
   "devDependencies": {
