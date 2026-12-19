@@ -218,3 +218,7 @@ El veredicto y las reproducciones anteriores corresponden al corte auditado. [In
 ## Seguimiento F5.2
 
 [F5-05 reproducido y corregido localmente](F5.2.md). Tras la compra de 1 L en B, A conserva 3 L y «Botella retornable» al guardar y reconectar. El dictamen histórico corresponde al corte anterior. F5 sigue abierta hasta la verificación independiente.
+
+## Cierre técnico de F5
+
+[Verificación final y migración](VERIFY-F5.2.md). F5.1 y F5.2 completadas y verificadas. Los tres bloqueantes se resolvieron y F5 quedó cerrada técnicamente. Los resultados anteriores corresponden a sus respectivos cortes. La aceptación funcional del propietario sigue pendiente.

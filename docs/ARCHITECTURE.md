@@ -214,3 +214,7 @@ El total comprado conserva su revisión en Checklist. El formulario manual se vu
 ## F5.2 · Campos del producto manual
 
 [Política de edición](F5.2.md). Checklist separa la revisión inicial, los campos sin enviar y la fila reactiva por UUID dentro del intervalo. Compara nombre, nota y medida (cantidad y unidad juntas) con la base antes de usar el contexto vigente. El total comprado conserva su propia revisión. No se persiste la edición sin guardar al desmontar la lista.
+
+## Esquema de desarrollo tras F5
+
+Neon tiene las seis migraciones hasta 20261218120000_shopping. El cliente y la API deben reconocer shopping antes de sincronizar. Se mantienen el protocolo 2, el formato 1 y Dexie v4. [Comprobación de restauración, migración y compatibilidad](VERIFY-F5.2.md).

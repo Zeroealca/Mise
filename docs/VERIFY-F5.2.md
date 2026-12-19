@@ -32,3 +32,11 @@ Las conexiones directa y agrupada coincidieron con proyecto, rama, base y rol au
 Se restauró con pg_restore en PostgreSQL 17 aislado. La primera comparación detectó paréntesis adicionales en valid_plan. La expresión original BETWEEN 1 AND 52 se presentó con las dos desigualdades agrupadas o encadenadas con los demás AND. Se comprobaron expresamente ambas formas equivalentes sin alterar el SQL ni las restricciones. Con el mismo respaldo coincidieron las quince tablas, las restricciones, los índices y la función y trigger user_workspace. El ensayo aplicó solo la sexta migración y pasó sin drift antes y después.
 
 Tras cotejar de nuevo las huellas y comprobar la actividad de clientes, Prisma migrate deploy por DIRECT_URL aplicó únicamente 20261218120000_shopping. Seis checksums válidos, cero pendientes, diff vacío. shopping_items vacía, versión positiva, PK por espacio e id, FK compuesta al plan y dos índices válidos. En ambas conexiones se conservaron las huellas de las quince tablas, incluidos usuarios, espacios, recetas completas e incompletas, ingredientes, planes, entradas, snapshots, eventos, recibos y cursores. No se observaron escrituras concurrentes. Ninguna prueba ni importación en Neon.
+
+## Cierre técnico
+
+F5 cerrada técnicamente. F5.1 y F5.2 completadas y verificadas. Los cambios productivos se publicaron juntos en 4c6a249 porque las estabilizaciones ya estaban integradas en el árbol local. Las regresiones se agruparon en 9b00a81, la evidencia en 951a3bd y el cambio de CI en deacf41.
+
+[GitHub Actions sobre deacf41](https://github.com/Zeroealca/Mise/actions/runs/50537449441) completó todos los pasos. El workflow usa [pnpm/action-setup v6.1.1](https://github.com/pnpm/action-setup/releases/tag/v6.1.1) con Node 24, caché del store y comprobación explícita de pnpm 11.21.0. Se mantuvieron instalación congelada, formato, lint, tipos, PostgreSQL aislado, Chrome y pruebas offline. Build y auditoría tienen pasos propios.
+
+Siguen pendientes la [aceptación del propietario](VERIFY-F5.1.md#decisión-y-aceptación-pendiente) y las comprobaciones físicas. Antes de crear eventos shopping, actualizar todas las pestañas y dispositivos. La importación de prueba debe realizarse en un espacio desechable. F6 requiere autorización.

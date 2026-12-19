@@ -235,3 +235,9 @@ Se mantienen las aceptaciones manuales anteriores y la de F5 pendientes. Sin mig
 ## F5.2 · Estabilización local de productos manuales
 
 [F5-05 reproducido y corregido](F5.2.md). Cinco regresiones adicionales y comprobaciones de privacidad ampliadas. Pasaron 91/91 pruebas generales y 2/2 offline sin omisiones. PostgreSQL 17.12 aislado, seis migraciones y esquema intactos, sin drift. F5 continúa abierta, pendiente de verificación independiente. Se mantienen pendientes Neon, publicación y aceptaciones funcionales de F2, F3, F4, F4.2 y F5. F6 sin iniciar.
+
+## Cierre técnico de F5
+
+**F5 cerrada técnicamente. F5.1 y F5.2 completadas y verificadas.** [Dictamen y evidencia](VERIFY-F5.2.md). F5-01, F5-02 y F5-05 resueltos. Pasaron 91 pruebas generales y 2 offline, el ensayo de restauración y la [CI de implementación](https://github.com/Zeroealca/Mise/actions/runs/50537449441). En Neon se aplicó solo la sexta migración, con las quince tablas anteriores conservadas y sin drift. Mantener el respaldo privado hasta completar la aceptación.
+
+F5-03 y F5-04 quedan como observaciones no bloqueantes. Se conservan pendientes todos los criterios manuales de F2, F3, F4, F4.2 y F5, incluidos Android, iOS, Safari y diálogos gráficos. [Recorrido consolidado](VERIFY-F5.1.md#decisión-y-aceptación-pendiente). F6 pendiente de autorización.

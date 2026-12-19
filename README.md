@@ -1,6 +1,6 @@
 # Mise — Todo en su lugar
 
-[F3 cerrada técnicamente](docs/ROADMAP.md#cierre-técnico-de-f3) y [F3.1 completada](docs/VERIFY-F3.1.md). Neon de desarrollo tiene las seis migraciones hasta compras aplicadas y verificadas. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación funcional del propietario sigue pendiente. Consulta el [estado del proyecto](docs/ROADMAP.md).
+[F5 cerrada técnicamente](docs/ROADMAP.md#cierre-técnico-de-f5). [F5.1 y F5.2 completadas y verificadas](docs/VERIFY-F5.2.md). F6 pendiente de autorización. Neon de desarrollo tiene las seis migraciones hasta compras aplicadas y verificadas. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación funcional del propietario sigue pendiente. Consulta el [estado del proyecto](docs/ROADMAP.md).
 
 ## Recetas incompletas e importación F4.2
 
