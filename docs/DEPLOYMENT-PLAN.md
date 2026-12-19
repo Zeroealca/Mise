@@ -1,0 +1,74 @@
+# Primer piloto de Mise · Plan pendiente de autorización
+
+F7.1 prepara archivos locales. Ningún destino está provisionado por esta intervención. El objetivo de 0 USD supone uso personal, cuotas disponibles, gastos adicionales desactivados y aceptación de suspensión. Revisar también [F7.0](F7.0.md). No se promete disponibilidad continua.
+
+## Variables y secretos
+
+| Variable | Desarrollo | Producción y responsable |
+| --- | --- | --- |
+| NODE_ENV | Sin definir para desarrollo y builds de prueba | production en ejecución de Render. La API rechaza RENDER=true en otro modo |
+| PORT | 3000 por defecto | El asignado por Render, escucha 0.0.0.0. GET /health solo comprueba el proceso |
+| DATABASE_URL | Base de desarrollo o loopback de pruebas | Render, PostgreSQL 17 de producción, pooled con TLS y permisos mínimos. Nunca en el frontend |
+| DIRECT_URL | Administración controlada | Solo en sesión administrativa aislada, misma base y rama. Omitir en runtime y en Vercel |
+| BETTER_AUTH_URL | http://localhost:5173 | Render, origen HTTPS canónico de Vercel sin ruta ni barra final |
+| BETTER_AUTH_SECRET | Secreto propio de desarrollo | Render, material aleatorio independiente de al menos 32 caracteres. Custodiar de forma estable por el cifrado de tokens |
+| GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET | Opcionales juntos | Render, cliente OAuth web de producción obligatorio |
+| ALLOWED_EMAILS | No aplica | Solo Render. Correos completos separados por comas, sin entradas vacías. Se recortan extremos y se pasa a minúsculas. Puntos y sufijos + se conservan |
+| MISE_PROXY_SECRET | No aplica | Render y función de Vercel, 32 bytes aleatorios en 64 caracteres hexadecimales, distintos del secreto de sesión. Rotación coordinada |
+| MISE_WEB_ORIGIN | No aplica | Solo función, exactamente el mismo valor que BETTER_AUTH_URL |
+| MISE_API_ORIGIN | No aplica | Solo función, origen HTTPS real del servicio *.onrender.com, sin barra final |
+| VERCEL, VERCEL_ENV | Sin definir | Variables de sistema de Vercel. Habilitar exposición al build y función. La función requiere production y el origen canónico |
+| TEST_DATABASE_URL, POSTGRES_* | Exclusivos del ensayo Compose aislado | Ausentes |
+
+No usar VITE_* para estos valores. No colocar credenciales en vercel.json, URL de scripts, archivos públicos, pruebas, pantallazos o logs. Asignar las variables de función únicamente al entorno Production. No compartir secretos entre desarrollo y producción. Revalidar el artefacto antes de publicar.
+
+## F7.2 · Identidad, custodia y separación de Neon
+
+Requiere permiso explícito. Antes de cambiar nada, sincronizar en el dispositivo propietario, anotar pendientes y resolver conflictos con el propietario. Guardar exportación JSON privada y copia SQL cifrada con prueba de restauración aislada. JSON no incluye toda la outbox, sesiones ni el historial técnico. Si quedan escrituras locales, mantener intactos perfil, origen y base de desarrollo.
+
+En una sesión autorizada de solo lectura, identificar el workspace por las recetas que reconoce el propietario y su membresía OWNER. Contrastar personalOwnerId con el identificador de la sesión autenticada y el propietario del espacio. Con los UUID de espacio ($1) y usuario ($2) como parámetros enlazados, comprobar solo los indicadores siguientes. No consultar tokens ni hashes de contraseña.
+
+```sql
+SELECT u."emailVerified",
+       EXISTS (SELECT 1 FROM "Account" a
+               WHERE a."userId" = u.id AND a."providerId" = 'google') AS google_linked
+FROM "User" u
+JOIN workspaces w ON w."personalOwnerId" = u.id
+JOIN workspace_members m ON m."workspaceId" = w.id AND m."userId" = u.id AND m.role = 'OWNER'
+WHERE w.id = $1::uuid AND u.id = $2::uuid;
+```
+
+Exigir una fila, correo autorizado y Google verificado. La existencia del vínculo por sí sola no demuestra control. Probar OAuth bajo control del titular y comprobar la misma identidad y workspace. Si falta el vínculo, detener la transición. Diseñar y autorizar aparte una vinculación explícita con reautenticación reciente de la cuenta original, consentimiento del titular, desafío OAuth con estado y nonce, sub de Google verificado y libre de colisiones. Vincular mediante un flujo soportado en el entorno controlado, conservar UUID y workspace, verificar antes y después y poder deshacer en la copia. Ese flujo no existe en F7.1. No insertar cuentas manualmente por igualdad de correo, ni habilitar contraseñas en producción.
+
+Preparar un destino PostgreSQL 17 separado, sin compartir sesiones, clientes OAuth ni credenciales con desarrollo. Decidir explícitamente qué datos de dominio transferir conservando referencias y propiedad. No copiar sesiones, verificaciones temporales, tokens cifrados con otra clave ni credenciales de desarrollo. Diseñar la reprovisión autenticada del vínculo en el destino antes del traspaso. Comprobar rama, base, TLS, seis migraciones y checksums. Solo si faltan migraciones y existe autorización específica, usar sesión administrativa con DIRECT_URL y `pnpm db:migrate`. Detenerse ante divergencias. No automatizar migraciones en build o arranque.
+
+## F7.3 · Preparación de proveedores y Google
+
+Desde la raíz, Node 24.14.0 y pnpm 11.21.0 de referencia. Verificar la versión efectiva en cada proveedor. Instalar también dependencias de desarrollo para compilar. No omitir postinstall, que genera Prisma.
+
+```sh
+node --version
+pnpm --version
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+- Render Free, servicio Node, raíz del monorepo, build `pnpm install --frozen-lockfile && pnpm build`, inicio `pnpm --filter @mise/api start`. Fijar NODE_VERSION y habilitar la versión pnpm del proyecto. Si el build omite herramientas de desarrollo, usar `pnpm install --prod=false --frozen-lockfile`. Desactivar despliegues automáticos. [Servicio web](https://render.com/docs/web-services) y [limitaciones gratuitas](https://render.com/docs/free).
+- Vercel Hobby, raíz del repositorio, preset Other, Node 24.x compatible, usar packageManager con Corepack. [vercel.json](../vercel.json) define instalación, build, salida apps/web/dist y [función Node](../api/gateway.js). No publicar el directorio raíz como estático. Reservar el alias estable de producción antes de configurar los orígenes. No usar URLs efímeras. Las rutas SPA actuales son /, /ingresar y /registro. Los recursos y worker conservan sus rutas. [Runtime](https://vercel.com/docs/functions/runtimes/node-js), [rewrites](https://vercel.com/docs/rewrites) y [cabeceras](https://vercel.com/docs/headers/request-headers).
+- Google OAuth web personal, origen exacto del alias y retorno `https://<alias-de-produccion>/api/auth/callback/google`. Comprobar admisión del alias, audiencia, consentimiento y cuentas permitidas antes de usar datos reales. Solicitar solo identidad básica y correo. [Google](https://developers.google.com/identity/protocols/oauth2/web-server) y [Better Auth](https://better-auth.com/docs/authentication/google).
+
+Una función por solicitud API permite guardar el secreto de salto fuera del cliente. A diferencia de la estimación inicial, consume invocaciones, CPU y memoria. Hobby incluye un millón de invocaciones, 4 horas de CPU activa y 360 GB-h de memoria aprovisionada. Habilitar Fluid Compute y verificar presupuesto de 120 s, límite por defecto de 4,5 MB y streaming de respuestas grandes. [Cuotas](https://vercel.com/docs/plans/hobby) y [límites](https://vercel.com/docs/functions/limitations). Un acceso directo rechazado aún puede despertar Render. El secreto evita acceso a la aplicación, no el consumo de red ni la suspensión por abuso. Sin keep-alive.
+
+## F7.4 · Ensayo alojado con datos sintéticos
+
+Solo con permiso de despliegue. Verificar CI del SHA, nodo y gestor, aislamiento de previews y rechazo del host alternativo. Ensayar /api, rutas anidadas, parámetros de OAuth, origen, métodos, cuerpo de plan, 401/403/413/429/5xx, varias Set-Cookie, Location, CSP compatible con el arranque del tema y no-store. Confirmar que la plataforma sobrescribe x-vercel-forwarded-for con una sola IP fiable y que inyectar cabeceras desde el cliente no altera los límites. Si falla, suspender el piloto y revisar la topología. Revisar redacción y retención de logs de ambos proveedores antes de autorizar Google real.
+
+Probar consentimiento, cancelación, identidad fuera de lista, revocación tras reiniciar Render y cierre en dos pestañas. Repetir con más de 15 min de inactividad, comprobar reactivación, recuperación manual y respuesta tardía. Confirmar sesión segura y marcador, ausencia de API en Cache Storage, PWA instalada, apertura sin conexión, actualización con outbox pendiente y convergencia sin duplicados. Medir memoria, latencia y consumo. Probar teléfono objetivo, impresión y restauración.
+
+## F7.5 · Piloto personal y reversión
+
+Con autorización adicional, transferir solo datos aprobados y comparar conteos, titularidad, snapshots, compras y cursor. Si cambian los orígenes, IndexedDB no viaja entre ellos. No borrar el perfil anterior. Ante mezcla de cuentas, error de autorización, escritura perdida o exposición de secretos, suspender el servicio y conservar colas y evidencias redactadas. Volver solo a un par de artefactos compatible que mantenga la política cerrada. F6.1 no es un rollback público seguro. Sin versión segura anterior, dejar suspendido. Restaurar en una copia, reconciliar escrituras y pedir autorización para cualquier sustitución. No degradar esquema ni borrar IndexedDB.
+
+## F7.6 · Aceptación y seguimiento
+
+Validar con el propietario los recorridos pendientes, medir arranques fríos y cuotas semanales, revisar a partir del 80 % y detener consumos evitables. Documentar incidentes y decidir continuidad. F6.2–F6.5 siguen aplazadas.

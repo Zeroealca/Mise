@@ -133,13 +133,20 @@ export async function loadAccess(
       if (!navigator.onLine) {
         throw new Error(cached && !valid(cached) ? "expired" : "offline");
       }
-      const result = await restore(signal, async () => {
-        check();
-        if (initial !== "signed-out") {
-          await invalidate("signed-out");
-          initial = "signed-out";
-        }
-      });
+      // After an identity change a transient response must leave the old view
+      // blocked until explicit recovery, even when a new cookie is present.
+      const coldStart = manual || (!cached && !initial);
+      const result = await restore(
+        signal,
+        async () => {
+          check();
+          if (initial !== "signed-out") {
+            await invalidate("signed-out");
+            initial = "signed-out";
+          }
+        },
+        coldStart,
+      );
       check();
       if (result.kind !== "active") return result;
       if (initial === "auth" && !manual) throw new Error("auth");

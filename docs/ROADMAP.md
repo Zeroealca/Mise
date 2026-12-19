@@ -267,3 +267,8 @@ Se prioriza preparar el despliegue personal. F6.2–F6.5 se aplazan hasta despu�
 
 - [x] [Revisión independiente local de F6.1 y diagnóstico de producción](F7.0.md) sobre 7025af4 confirmado en main remoto. PostgreSQL 17.12 aislado, Chrome 159, 92/92 generales y 2/2 offline sin omisiones. Instalación congelada, formato, lint, tipos, build, audit y diff correctos. Aviso de tamaño en Vite.
 - [ ] Antes del piloto, restringir altas, validar proxy, cookies, Google, límites de acceso, arranque frío, cuotas y recuperación. Publicación aplazada. Sin autorización de cambios productivos, migraciones remotas ni despliegue.
+
+## F7.1 · Preparación local del piloto personal
+
+- [x] [Implementación y verificación local](F7.1.md) sobre 87b7c91. Google simulado, lista autorizada y revocación, función de proxy autenticada, límites y recuperación de arranque frío. PostgreSQL 17.12 aislado y Chrome 159. 98/98 generales y 2/2 offline sin omisiones. Instalación congelada, generación Prisma, formato, lint, tipos, build, audit y diff correctos. Persiste el aviso de tamaño.
+- [ ] [Plan F7.2–F7.6](DEPLOYMENT-PLAN.md). Sin iniciar F7.2. Verificar titularidad y vínculo Google antes de separar entornos con autorización. Pendientes proxy y cookies alojados, registros, OAuth real, suspensión y recuperación, cuotas y aceptación. No publicado.

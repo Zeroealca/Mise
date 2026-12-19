@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { isIP } from "node:net";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { fromNodeHeaders } from "better-auth/node";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { NestFactory } from "@nestjs/core";
@@ -8,6 +9,11 @@ import { ServerModule } from "./app.module.js";
 import { AuthService } from "./auth/auth.module.js";
 
 // Only expose the Better Auth routes supported by this release.
+const publicAuth = new Set([
+  "POST /api/auth/sign-out",
+  "POST /api/auth/sign-in/social",
+  "GET /api/auth/callback/google",
+]);
 const paths = new Set([
   "POST /api/auth/sign-in/email",
   "POST /api/auth/sign-up/email",
@@ -31,12 +37,36 @@ export async function createServer() {
   app.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const path = req.url?.split("?")[0] ?? "";
     res.setHeader("Cache-Control", "no-store");
+    let ip = req.socket.remoteAddress ?? "127.0.0.1";
+    if (auth.policy) {
+      if (path === "/health" && req.method === "GET") return next();
+      const key = req.headers["x-mise-proxy"];
+      const client = req.headers["x-mise-ip"];
+      if (
+        typeof key !== "string" ||
+        !/^[a-f0-9]{64}$/i.test(key) ||
+        !timingSafeEqual(Buffer.from(key), Buffer.from(auth.policy.key)) ||
+        typeof client !== "string" ||
+        !isIP(client)
+      )
+        return res.writeHead(403).end();
+      ip = client;
+      delete req.headers["x-mise-proxy"];
+      for (const name of Object.keys(req.headers)) {
+        if (
+          name.startsWith("x-forwarded-") ||
+          name === "forwarded" ||
+          name === "x-real-ip"
+        )
+          delete req.headers[name];
+      }
+    }
     if (/^\/api\/sync\//i.test(path)) {
       if (Date.now() >= until) {
         counts.clear();
         until = Date.now() + 60000;
       }
-      const ip = req.socket.remoteAddress ?? "unknown";
+
       const count = (counts.get(ip) ?? 0) + 1;
       counts.set(ip, count);
       if (count > 180) return res.writeHead(429).end();
@@ -47,11 +77,17 @@ export async function createServer() {
     )
       return res.writeHead(403).end();
     if (!path.startsWith("/api/auth/")) return next();
-    if (!paths.has(`${req.method} ${path}`)) {
+    if (!(auth.policy ? publicAuth : paths).has(`${req.method} ${path}`)) {
       res.writeHead(404).end();
       return;
     }
-    req.headers["x-mise-ip"] = req.socket.remoteAddress ?? "127.0.0.1";
+    if (
+      req.headers["transfer-encoding"] ||
+      req.headers["content-encoding"] ||
+      Number(req.headers["content-length"] ?? 0) > 65536
+    )
+      return res.writeHead(413).end();
+    req.headers["x-mise-ip"] = ip;
     if (path === "/api/auth/sign-out" && req.headers["x-mise-context"]) {
       return auth.auth.api
         .getSession({ headers: fromNodeHeaders(req.headers) })
@@ -76,6 +112,7 @@ export async function createServer() {
       req.headers["content-type"] === "application/json",
   });
   app.useBodyParser("json", { limit: "64kb" });
+  if (auth.policy) return app;
   const config = new DocumentBuilder()
     .setTitle("Mise")
     .setVersion("4")

@@ -1,6 +1,6 @@
 # Mise — Todo en su lugar
 
-[F5 cerrada técnicamente](docs/ROADMAP.md#cierre-técnico-de-f5). [F5.1 y F5.2 completadas y verificadas](docs/VERIFY-F5.2.md). [F6.1 en revisión local](docs/F6.1.md). Neon de desarrollo tiene las seis migraciones hasta compras aplicadas y verificadas. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación funcional del propietario sigue pendiente. Consulta el [estado del proyecto](docs/ROADMAP.md).
+[F5 cerrada técnicamente](docs/ROADMAP.md#cierre-técnico-de-f5). [F5.1 y F5.2 completadas y verificadas](docs/VERIFY-F5.2.md). [F6.1 revisada](docs/F7.0.md). [F7.1 local](docs/F7.1.md) y [plan de despliegue](docs/DEPLOYMENT-PLAN.md). Neon de desarrollo tiene las seis migraciones hasta compras aplicadas y verificadas. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación funcional del propietario sigue pendiente. Consulta el [estado del proyecto](docs/ROADMAP.md).
 
 ## La cocina de hoy
 
@@ -79,7 +79,7 @@ Vite reenvía /api a la API local. Usa siempre el mismo origen en el navegador. 
 - Nest publica GET /health y GET /api/providers. Requieren sesión GET /api/me, /api/workspaces, /api/workspaces/personal y /api/workspaces/:id. El documento OpenAPI está en /api/docs-json.
 - Bajo /api/auth, Better Auth recibe POST JSON con Origin igual a BETTER_AUTH_URL. Usa /sign-up/email (name, email, password), /sign-in/email (email, password), /sign-out (objeto vacío), /change-password (currentPassword, newPassword) y /sign-in/social (provider google, callbackURL). GET /get-session consulta la sesión. GET /callback/google y /error completan el flujo OAuth. Evita registrar respuestas, cookies o parámetros OAuth.
 - Para Google configura un cliente OAuth web en Google Cloud con origen `http://localhost:5173` y redirección exacta `http://localhost:5173/api/auth/callback/google`. Configura los usuarios de prueba del consentimiento si corresponde. Copia ambas variables privadas, reinicia la API y pulsa «Continuar con Google». No se vinculan cuentas automáticamente. Ver [guía de Google para Better Auth](https://better-auth.com/docs/authentication/google).
-- En producción se prevé NODE_ENV=production, URL pública HTTPS de la SPA, proxy /api prioritario hacia Render que preserve Origin y Set-Cookie y fallback SPA. Neon usaría URL pooled con TLS en ejecución y directa para migraciones revisadas. No hay despliegue configurado.
+- En producción solo se admite Google verificado y autorizado mediante ALLOWED_EMAILS. La función de Vercel y la API requieren MISE_PROXY_SECRET. El registro por correo y las contraseñas quedan para desarrollo. Ver [matriz de variables y controles previos](docs/DEPLOYMENT-PLAN.md). No hay despliegue activo preparado por esta fase.
 
 ## Pruebas con PostgreSQL aislado
 

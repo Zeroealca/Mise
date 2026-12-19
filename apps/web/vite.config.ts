@@ -1,3 +1,5 @@
+// eslint-disable-next-line no-restricted-imports -- Build-time license emission only, never shipped to browsers.
+import { readFileSync } from "node:fs";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
@@ -14,7 +16,25 @@ const apiPort =
 if (!/^\d+$/.test(apiPort) || Number(apiPort) < 1 || Number(apiPort) > 65535)
   throw new Error("Invalid PORT");
 export default defineConfig({
+  define: {
+    "import.meta.env.VERCEL_BUILD": JSON.stringify(process.env.VERCEL === "1"),
+  },
   plugins: [
+    {
+      name: "font-notices",
+      generateBundle() {
+        for (const name of ["inter", "lora"]) {
+          const fileName = name + "-LICENSE.txt";
+          this.emitFile({
+            type: "asset",
+            fileName,
+            source: readFileSync(
+              new URL("./src/fonts/" + fileName, import.meta.url),
+            ),
+          });
+        }
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({
@@ -37,7 +57,7 @@ export default defineConfig({
         clientsClaim: true,
         navigateFallback: "index.html",
         navigateFallbackDenylist: [/^\/api(?:[/?]|$)/i, /^\/health/],
-        globPatterns: ["**/*.{html,css,js,woff2}"],
+        globPatterns: ["**/*.{html,css,js,woff2,txt}"],
         cleanupOutdatedCaches: true,
       },
     }),

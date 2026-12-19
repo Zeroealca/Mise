@@ -270,6 +270,7 @@ function Account() {
           <AuthForm
             key={pathname}
             signup={pathname === "/registro"}
+            googleOnly={state.googleOnly}
             google={state.google}
             refresh={refresh}
           />
@@ -290,7 +291,21 @@ function Account() {
         </button>
       </section>
     );
-  return <p role="status">Comprobando sesión…</p>;
+  return <LoadingAccess />;
+}
+function LoadingAccess() {
+  const [slow, show] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => show(true), 3000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <p role="status">
+      {slow
+        ? "El servidor puede estar iniciándose. Espera hasta dos minutos…"
+        : "Comprobando sesión…"}
+    </p>
+  );
 }
 
 function Welcome() {

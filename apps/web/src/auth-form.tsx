@@ -10,10 +10,12 @@ type Fields = { name?: string | undefined; email: string; password: string };
 export function AuthForm({
   signup,
   google,
+  googleOnly,
   refresh,
 }: {
   signup: boolean;
   google: boolean;
+  googleOnly: boolean;
   refresh: () => void;
 }) {
   const {
@@ -87,6 +89,18 @@ export function AuthForm({
       </label>
     );
   }
+  if (googleOnly)
+    return (
+      <section className="grid gap-4">
+        <h2>Iniciar sesión</h2>
+        <button disabled={redirecting} onClick={social}>
+          {redirecting
+            ? "Iniciando el servidor y abriendo Google…"
+            : "Continuar con Google"}
+        </button>
+        {message && <p role="alert">{message}</p>}
+      </section>
+    );
   const title = signup ? "Crear cuenta" : "Iniciar sesión";
   return (
     <form noValidate onSubmit={handleSubmit(submit)}>

@@ -1,0 +1,15 @@
+{
+  "installCommand": "pnpm install --frozen-lockfile",
+  "buildCommand": "pnpm build",
+  "outputDirectory": "apps/web/dist",
+  "functions": { "api/gateway.js": { "maxDuration": 120 } },
+  "rewrites": [
+    { "source": "/api", "destination": "/api/gateway" },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/gateway?__misePath=:path*"
+    },
+    { "source": "/ingresar", "destination": "/index.html" },
+    { "source": "/registro", "destination": "/index.html" }
+  ]
+}

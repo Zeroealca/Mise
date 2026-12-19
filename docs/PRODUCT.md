@@ -1,6 +1,6 @@
 # Requerimientos de producto
 ## MVP
-- Registro con correo/contraseña sin verificación obligatoria; Google OAuth. Cambio de contraseña autenticado. Sin recuperación por correo, informar al usuario. No vincular cuentas automáticamente por correo no verificado.
+- Producción personal desde F7.1 exclusivamente con Google, correo verificado y lista autorizada del servidor. Sin registro público ni contraseña. Desarrollo conserva el registro con correo/contraseña sin verificación obligatoria; Google OAuth. Cambio de contraseña autenticado. Sin recuperación por correo, informar al usuario. No vincular cuentas automáticamente por correo no verificado.
 - Workspace personal creado al registrarse; modelo preparado para compartir, invitaciones V2.
 - Recetas: nombre, una o varias categorías (desayuno, almuerzo, merienda), porciones base positivas, kcal aproximadas por porción opcionales, ingredientes estructurados y pasos ordenados. Sin fotos, etiquetas, tiempos ni favoritos en MVP.
 - Ingredientes: catálogo por workspace, nombre, categoría de compras, unidad y cantidad positiva; permitir indicación sin cantidad (al gusto). Normalizar g/kg y ml/L; no convertir masa a volumen ni unidades domésticas sin equivalencia explícita. No sumar unidades incompatibles.

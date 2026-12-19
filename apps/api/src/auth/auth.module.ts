@@ -20,7 +20,11 @@ import type { Identity } from "@mise/types";
 import { identitySchema, userNameSchema } from "@mise/validation";
 import { PrismaModule, PrismaService } from "../database/prisma.module.js";
 
-function createAuth(db: PrismaService) {
+import { denied, productionPolicy } from "./production.js";
+function createAuth(
+  db: PrismaService,
+  policy: ReturnType<typeof productionPolicy>,
+) {
   const {
     BETTER_AUTH_SECRET: secret,
     BETTER_AUTH_URL: baseURL,
@@ -29,8 +33,9 @@ function createAuth(db: PrismaService) {
   } = process.env;
   if (
     !secret ||
-    secret.length < 32 ||
+    secret.trim().length < 32 ||
     !baseURL ||
+    !URL.canParse(baseURL) ||
     new URL(baseURL).origin !== baseURL ||
     (process.env.NODE_ENV === "production" && !baseURL.startsWith("https://"))
   )
@@ -67,15 +72,25 @@ function createAuth(db: PrismaService) {
     logger: { disabled: true },
     database: prismaAdapter(db, { provider: "postgresql", transaction: true }),
     emailAndPassword: {
-      enabled: true,
+      enabled: !policy,
       requireEmailVerification: false,
       minPasswordLength: 8,
       maxPasswordLength: 128,
     },
     databaseHooks: {
+      session: {
+        create: {
+          before: async (session) => {
+            if (!policy) return;
+            const token = policy.stamp(session.token);
+            return token ? { data: { ...session, token } } : false;
+          },
+        },
+      },
       user: {
         create: {
           before: async (user) =>
+            (!policy || policy.permits(user)) &&
             userNameSchema.safeParse(user.name).success
               ? { data: { ...user, name: user.name.trim() } }
               : false,
@@ -87,7 +102,37 @@ function createAuth(db: PrismaService) {
       encryptOAuthTokens: true,
     },
     socialProviders:
-      clientId && clientSecret ? { google: { clientId, clientSecret } } : {},
+      clientId && clientSecret
+        ? {
+            google: {
+              clientId,
+              clientSecret,
+              ...(policy
+                ? {
+                    async mapProfileToUser(profile) {
+                      const mapped = policy.mapProfileToUser(profile);
+                      const link = await db.account.findUnique({
+                        where: {
+                          providerId_accountId: {
+                            providerId: "google",
+                            accountId: profile.sub,
+                          },
+                        },
+                        select: {
+                          user: {
+                            select: { email: true, emailVerified: true },
+                          },
+                        },
+                      });
+                      if (link && !policy.permits(link.user)) throw denied();
+                      return mapped;
+                    },
+                    requireEmailVerification: true,
+                  }
+                : {}),
+            },
+          }
+        : {},
     rateLimit: {
       enabled: true,
       window: 60,
@@ -110,9 +155,29 @@ function createAuth(db: PrismaService) {
 export class AuthService {
   readonly auth: ReturnType<typeof createAuth>;
   readonly handle: ReturnType<typeof toNodeHandler>;
-  constructor(db: PrismaService) {
-    this.auth = createAuth(db);
-    this.handle = toNodeHandler(this.auth);
+  readonly policy = productionPolicy();
+  constructor(private readonly db: PrismaService) {
+    this.auth = createAuth(db, this.policy);
+    const handler = toNodeHandler(this.auth);
+    this.handle = (req, res) =>
+      this.policy && req.url?.split("?")[0] === "/api/auth/callback/google"
+        ? this.policy.current.run({}, () => handler(req, res))
+        : handler(req, res);
+  }
+  async accepts(
+    user: { id: string; email: string; emailVerified: boolean },
+    token: string,
+  ) {
+    if (!this.policy) return true;
+    const links = await this.db.account.findMany({
+      where: { userId: user.id, providerId: "google" },
+      select: { accountId: true },
+    });
+    return this.policy.accepts(
+      user,
+      token,
+      links.map((a) => a.accountId),
+    );
   }
 }
 
@@ -131,7 +196,11 @@ export class SessionGuard implements CanActivate {
       .catch(() => {
         throw new ServiceUnavailableException();
       });
-    if (!session) throw new UnauthorizedException();
+    if (
+      !session ||
+      !(await this.service.accepts(session.user, session.session.token))
+    )
+      throw new UnauthorizedException();
     req.context = createHash("sha256").update(session.session.id).digest("hex");
     req.expiresAt = session.session.expiresAt.toISOString();
     req.identity = identitySchema.parse(session.user);
@@ -147,6 +216,7 @@ class IdentityController {
   })
   providers() {
     return {
+      ...(process.env.NODE_ENV === "production" ? { googleOnly: true } : {}),
       google: Boolean(
         process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET,
       ),

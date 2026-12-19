@@ -3,7 +3,7 @@ import { HttpError } from "@mise/sync";
 export { HttpError as ApiError };
 export type SessionState =
   | { kind: "loading" | "unavailable" }
-  | { kind: "guest"; google: boolean }
+  | { kind: "guest"; google: boolean; googleOnly: boolean }
   | ({ kind: "active" } & Access);
 
 export async function request(
@@ -11,10 +11,13 @@ export async function request(
   body?: unknown,
   signal?: AbortSignal,
   context?: string,
+  timeout = path === "/auth/sign-in/social" || path === "/auth/sign-out"
+    ? 95000
+    : 12000,
 ) {
   const response = await fetch("/api" + path, {
     signal: AbortSignal.any([
-      AbortSignal.timeout(12000),
+      AbortSignal.timeout(timeout),
       ...(signal ? [signal] : []),
     ]),
     headers: {
@@ -39,15 +42,46 @@ export async function request(
   if (!response.ok) throw new HttpError(response.status);
   return response.json() as Promise<unknown>;
 }
+// Only anonymous startup and explicit reauthentication use this longer GET budget.
+export async function readAccess(signal?: AbortSignal) {
+  const budget = AbortSignal.timeout(95000);
+  const combined = signal ? AbortSignal.any([budget, signal]) : budget;
+  try {
+    return await request(
+      "/workspaces/access",
+      undefined,
+      combined,
+      undefined,
+      70000,
+    );
+  } catch (error) {
+    if (
+      combined.aborted ||
+      !(
+        (error instanceof DOMException && error.name === "TimeoutError") ||
+        (error instanceof HttpError && [502, 503, 504].includes(error.status))
+      )
+    )
+      throw error;
+    await new Promise((resolve) =>
+      setTimeout(resolve, 1000 + Math.random() * 1000),
+    );
+    combined.throwIfAborted();
+    return request("/workspaces/access", undefined, combined, undefined, 70000);
+  }
+}
 export async function restore(
   signal?: AbortSignal,
   onGuest?: () => Promise<void>,
+  coldStart = true,
 ): Promise<SessionState> {
   try {
     return {
       kind: "active",
       ...accessSchema.parse(
-        await request("/workspaces/access", undefined, signal),
+        await (coldStart
+          ? readAccess(signal)
+          : request("/workspaces/access", undefined, signal)),
       ),
     };
   } catch (error) {
@@ -56,8 +90,16 @@ export async function restore(
       const providers = await request("/providers", undefined, signal).catch(
         () => null,
       );
+      const googleOnly =
+        !!providers &&
+        typeof providers === "object" &&
+        "googleOnly" in providers &&
+        providers.googleOnly === true;
+      if (import.meta.env?.VERCEL_BUILD && !googleOnly)
+        return { kind: "unavailable" };
       return {
         kind: "guest",
+        googleOnly,
         google:
           !!providers &&
           typeof providers === "object" &&
@@ -72,6 +114,8 @@ export async function restore(
 }
 export function redirectFor(state: SessionState, path: string) {
   if (state.kind === "active" && path !== "/") return "/";
+  if (state.kind === "guest" && state.googleOnly && path === "/registro")
+    return "/ingresar";
   if (state.kind === "guest" && path !== "/ingresar" && path !== "/registro")
     return "/ingresar";
   return null;
