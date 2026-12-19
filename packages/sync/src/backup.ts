@@ -1,0 +1,176 @@
+import {
+  backupSchema,
+  entities,
+  problem,
+  shoppingId,
+  listKey,
+  productKey,
+  normalizeName,
+  canonical,
+  type Payload,
+  type Backup,
+} from "@mise/validation";
+import type { LocalStore } from "./store.js";
+export async function deriveId(key: string) {
+  const bytes = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)),
+  );
+  return shoppingId(
+    Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""),
+  );
+}
+const uuid = () => crypto.randomUUID();
+export const maxBackup = 10000000;
+export async function exportBackup(db: LocalStore) {
+  const rows = await db.visible();
+  const collect = (entity: string) =>
+    rows
+      .filter((r) => r.entity === entity)
+      .map((r) => ({ id: r.aggregateId, data: r.payload }));
+  const active = new Set(rows.map((r) => r.aggregateId));
+  const plans = collect("plan"),
+    shopping = collect("shopping").filter((r) =>
+      active.has(String(r.data?.planId)),
+    );
+  const ingredients = new Set<string>(),
+    recipes = new Set<string>();
+  for (const { data } of plans) {
+    const snapshots = data!
+      .snapshots as Backup["plans"][number]["data"]["snapshots"];
+    for (const s of snapshots) {
+      recipes.add(s.recipeId);
+      for (const i of s.ingredients) ingredients.add(i.ingredientId);
+    }
+  }
+  for (const r of shopping)
+    if (r.data?.ingredientId) ingredients.add(String(r.data.ingredientId));
+  const text = JSON.stringify({
+    format: "mise-workspace-v1",
+    ingredients: collect("ingredient"),
+    recipes: collect("recipe"),
+    plans,
+    shopping,
+    archivedIngredients: [...ingredients].filter((i) => !active.has(i)),
+    archivedRecipes: [...recipes].filter((i) => !active.has(i)),
+  });
+  await parseBackup(text);
+  return text;
+}
+export async function parseBackup(text: string) {
+  if (new TextEncoder().encode(text).length > maxBackup) throw new RangeError();
+  const raw: unknown = JSON.parse(text);
+  const b = backupSchema.parse(raw);
+  if (canonical(raw) !== canonical(b)) throw new RangeError();
+  for (const { id, data: r } of b.shopping) {
+    if (
+      (await deriveId(listKey(r.planId, r.start, r.end))) !== r.listId ||
+      (r.ingredientId && (await deriveId(productKey(r))) !== id)
+    )
+      throw new RangeError();
+  }
+  return b;
+}
+type Creation = { entity: string; id: string; data: Payload; archive: boolean };
+export async function preview(db: LocalStore, text: string) {
+  const b = await parseBackup(text);
+  const ids = new Map<string, string>();
+  function remap(id: string) {
+    if (!ids.has(id)) ids.set(id, uuid());
+    return ids.get(id)!;
+  }
+  const rows: Creation[] = [];
+  function add(entity: string, id: string, data: Payload, archive = false) {
+    if (
+      problem(entities, {
+        entity,
+        aggregateId: id,
+        payload: data,
+        baseVersion: 0,
+        operationId: uuid(),
+        format: 1,
+        type: "create",
+      })
+    )
+      throw new RangeError();
+    rows.push({ entity, id, data, archive });
+  }
+  const used = new Set(
+    (await db.visible())
+      .filter((r) => r.entity === "ingredient")
+      .map((r) => String(r.payload?.normalizedName)),
+  );
+  const renamed: string[] = [];
+  for (const { id, data } of b.ingredients) {
+    let name = data.name,
+      n = 1;
+    while (used.has(normalizeName(name)))
+      name =
+        Array.from(data.name).slice(0, 50).join("") + " (copia " + n++ + ")";
+    if (name !== data.name) renamed.push(name);
+    used.add(normalizeName(name));
+    add("ingredient", remap(id), { name, normalizedName: normalizeName(name) });
+  }
+  // Historical foreign keys must exist even when their active sources are gone.
+  for (const id of b.archivedIngredients) {
+    const name = "Archivo " + remap(id);
+    add(
+      "ingredient",
+      remap(id),
+      { name, normalizedName: normalizeName(name) },
+      true,
+    );
+  }
+  for (const id of b.archivedRecipes)
+    add(
+      "recipe",
+      remap(id),
+      {
+        name: "Archivo " + remap(id),
+        portions: 1,
+        calories: null,
+        categories: ["BREAKFAST"],
+        ingredients: [],
+        steps: [],
+      },
+      true,
+    );
+  function links(r: Backup["recipes"][number]["data"]) {
+    for (const i of r.ingredients) i.ingredientId = remap(i.ingredientId);
+  }
+  for (const { id, data } of b.recipes) {
+    links(data);
+    add("recipe", remap(id), data);
+  }
+  for (const { id, data } of b.plans) {
+    for (const s of data.snapshots) {
+      links(s);
+      s.recipeId = remap(s.recipeId);
+    }
+    add("plan", remap(id), data);
+  }
+  for (const { id, data: r } of b.shopping) {
+    r.planId = remap(r.planId);
+    r.listId = await deriveId(listKey(r.planId, r.start, r.end));
+    if (r.ingredientId) r.ingredientId = remap(r.ingredientId);
+    add(
+      "shopping",
+      r.ingredientId ? await deriveId(productKey(r)) : remap(id),
+      r,
+    );
+  }
+  return { rows, renamed, db };
+}
+export function commitImport(
+  batch: Awaited<ReturnType<typeof preview>>,
+  authorized: () => boolean,
+) {
+  const { db, rows } = batch;
+  return db.transaction("rw", db.tables, async () => {
+    for (const { entity, id, data, archive } of rows) {
+      if (!authorized() || (await db.read(id))) throw new RangeError();
+      await db.write({ ...db.create(entity), aggregateId: id }, "create", data);
+      if (archive) await db.write((await db.edit(id)).context, "delete", null);
+    }
+    if (!authorized()) throw new RangeError();
+  });
+}

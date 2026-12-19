@@ -1,0 +1,148 @@
+import { useState } from "react";
+import {
+  commitImport,
+  exportBackup,
+  maxBackup,
+  preview,
+  type LocalStore,
+} from "@mise/sync";
+import { allowed } from "./access";
+export default function BackupPanel({
+  db,
+  pending,
+}: {
+  db: LocalStore;
+  pending: number | null;
+}) {
+  const [batch, set] = useState<Awaited<ReturnType<typeof preview>>>();
+  const [busy, wait] = useState(false);
+  const [message, tell] = useState("");
+  const authorized = () =>
+    allowed(db.account) && db.account.workspace.role === "OWNER";
+  async function run(work: () => Promise<void>) {
+    wait(true);
+    tell("");
+    set(undefined);
+    try {
+      if (!allowed(db.account)) throw new Error();
+      await work();
+    } catch {
+      tell(
+        "No se pudo procesar el respaldo. Revisa la sesión, el formato, el espacio y las referencias. No se importaron cambios.",
+      );
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="grid gap-2">
+      <p>
+        Solo datos locales visibles de {db.account.workspace.name}. Incluye
+        ediciones guardadas. Excluye sesiones, bajas, listas de planes
+        eliminados, archivo de recuperación y versiones remotas en conflicto.
+        Guarda el archivo en privado.
+      </p>
+      {!!pending && (
+        <strong>
+          Hay {pending} operaciones pendientes o en conflicto. La cola y su
+          historial no se exportan.
+        </strong>
+      )}
+      <button
+        disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            const text = await exportBackup(db);
+            if (!allowed(db.account)) throw new Error();
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(
+              new Blob([text], { type: "application/json" }),
+            );
+            link.download = "mise.json";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+          })
+        }
+      >
+        Exportar JSON
+      </button>
+      {db.account.workspace.role === "OWNER" && (
+        <label>
+          Importar JSON (10 MB, 5000 registros)
+          <input
+            type="file"
+            accept=".json"
+            disabled={busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file)
+                void run(async () => {
+                  if (file.size > maxBackup) throw new Error();
+                  const plan = await preview(
+                    db,
+                    new TextDecoder("utf-8", { fatal: true }).decode(
+                      await file.arrayBuffer(),
+                    ),
+                  );
+                  if (authorized()) set(plan);
+                });
+            }}
+          />
+        </label>
+      )}
+      {batch && (
+        <>
+          <p>
+            Se crearán copias con identificadores nuevos. Repetir la importación
+            duplica datos. Los ingredientes coincidentes se renombran. La
+            sincronización posterior puede tener conflictos.
+          </p>
+          {Object.entries({
+            ingredient: "Ingredientes",
+            recipe: "Recetas",
+            plan: "Planes",
+            shopping: "Productos",
+          }).map(([key, label]) => (
+            <p key={key}>
+              {label} ·{" "}
+              {batch.rows.filter((r) => !r.archive && r.entity === key).length}
+            </p>
+          ))}
+          <p>
+            Referencias históricas de alta y baja ·{" "}
+            {batch.rows.filter((r) => r.archive).length}
+          </p>
+          {batch.renamed.length > 0 && (
+            <p>Renombrados · {batch.renamed.join(", ")}</p>
+          )}
+          <details>
+            <summary>Revisar datos</summary>
+            <ul>
+              {batch.rows
+                .filter((r) => !r.archive)
+                .map((r) => (
+                  <li key={r.id}>{String(r.data.name)}</li>
+                ))}
+            </ul>
+          </details>
+          <button
+            disabled={busy || !batch.rows.length}
+            onClick={() =>
+              void run(async () => {
+                await commitImport(batch, authorized);
+                tell("Copias guardadas localmente.");
+              })
+            }
+          >
+            Confirmar importación
+          </button>
+          <button className="secondary" onClick={() => set(undefined)}>
+            Cancelar importación
+          </button>
+        </>
+      )}
+      <p role="status">{busy ? "Procesando…" : message}</p>
+    </section>
+  );
+}

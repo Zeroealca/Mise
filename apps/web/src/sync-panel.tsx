@@ -12,6 +12,7 @@ import {
   type State,
 } from "@mise/sync";
 import {
+  shoppingSchema,
   recipeSchema,
   planSchema,
   rules,
@@ -23,7 +24,8 @@ import {
 import { allowed, grants, type Denial } from "./access";
 import { request } from "./session";
 
-import Planner from "./plans";
+const Planner = lazy(() => import("./plans"));
+const BackupPanel = lazy(() => import("./backup"));
 const Cookbook = lazy(() => import("./recipes"));
 const labels: Record<State, string> = {
   changed: "Cambio de cuenta",
@@ -75,6 +77,7 @@ export function SyncPanel({
   };
   const [db] = useState(() => new LocalStore(account));
   const [state, setState] = useState<State>("busy");
+  const [backup, toggle] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [warning, setWarning] = useState("");
@@ -161,6 +164,26 @@ export function SyncPanel({
               ].join("\n"),
             ),
           ].join("\n");
+        }
+        const purchase = shoppingSchema.safeParse(value);
+        if (purchase.success) {
+          const r = purchase.data;
+          return [
+            r.name,
+            r.start + " – " + r.end,
+            r.ingredientId ? "Del plan" : "Manual",
+            r.excluded ? "Excluido" : "",
+            r.quantity,
+            typeof r.bought === "boolean"
+              ? r.bought
+                ? "Comprado"
+                : "Pendiente"
+              : "Comprado " + r.bought,
+            r.ingredientId ? units[r.unit] : r.unit,
+            r.note,
+          ]
+            .filter(Boolean)
+            .join(" · ");
         }
         const recipe = recipeSchema.safeParse(value);
         if (!recipe.success) return JSON.stringify(value);
@@ -293,6 +316,14 @@ export function SyncPanel({
         ) : (
           <Cookbook db={db} report={setDirty} />
         )}
+        <button
+          className="secondary"
+          aria-expanded={backup}
+          onClick={() => toggle(!backup)}
+        >
+          Respaldo JSON
+        </button>
+        {backup && <BackupPanel db={db} pending={pending} />}
       </Suspense>
       {warning && <p role="alert">{warning}</p>}
       {copyCount > 0 && <RecoveryArchive db={db} count={copyCount} />}
@@ -331,11 +362,13 @@ export function SyncPanel({
           )}
           {i.status === "rejected" && !i.remoteVersion && i.hasPayload && (
             <p>
-              {i.entity === "plan"
-                ? "Revisa las dependencias y usa «Conservar mi edición» para reintentar el plan."
-                : i.entity === "recipe"
-                  ? "Edita la receta en el recetario y guarda las correcciones. Después elige «Conservar mi edición» para volver a enviarla."
-                  : "Corrige el nombre en Ingredientes o reemplaza el ingrediente en las recetas vinculadas antes de descartar el alta."}
+              {i.entity === "shopping"
+                ? "Revisa el plan y sus ingredientes antes de reintentar."
+                : i.entity === "plan"
+                  ? "Revisa las dependencias y usa «Conservar mi edición» para reintentar el plan."
+                  : i.entity === "recipe"
+                    ? "Edita la receta en el recetario y guarda las correcciones. Después elige «Conservar mi edición» para volver a enviarla."
+                    : "Corrige el nombre en Ingredientes o reemplaza el ingrediente en las recetas vinculadas antes de descartar el alta."}
             </p>
           )}
           {i.status !== "incompatible" &&
@@ -384,11 +417,13 @@ export function SyncPanel({
                       ? "Restaurar explícitamente"
                       : "Conservar mi edición"
                     : choice === "discard"
-                      ? i.entity === "plan"
-                        ? "Descartar plan local"
-                        : i.entity === "recipe"
-                          ? "Descartar receta local"
-                          : "Descartar ingrediente local"
+                      ? i.entity === "shopping"
+                        ? "Descartar producto local"
+                        : i.entity === "plan"
+                          ? "Descartar plan local"
+                          : i.entity === "recipe"
+                            ? "Descartar receta local"
+                            : "Descartar ingrediente local"
                       : i.deleted
                         ? "Aceptar eliminación remota"
                         : "Aceptar versión del servidor"}

@@ -1,3 +1,4 @@
+import { shoppingSchema } from "./shopping.js";
 import { planSchema } from "./plans.js";
 import { ingredientSchema, recipeSchema } from "./recipes.js";
 import { z } from "zod";
@@ -16,6 +17,7 @@ const canWrite: Adapter["canWrite"] = (role) => role === "OWNER";
 export const entities: Registry = new Map<string, Adapter>([
   ["ingredient", { schema: ingredientSchema, canWrite }],
   ["plan", { schema: planSchema, canWrite }],
+  ["shopping", { schema: shoppingSchema, canWrite }],
   ["recipe", { schema: recipeSchema, canWrite }],
 ]);
 export const operationSchema = z.strictObject({
@@ -135,6 +137,10 @@ export const makeSyncDocs = (): Record<"push" | "page" | "results", object> => {
         operations: z
           .array(
             z.union([
+              operationSchema.extend({
+                entity: z.literal("shopping"),
+                payload: shoppingSchema.nullable(),
+              }),
               operationSchema.extend({
                 entity: z.literal("plan"),
                 payload: planSchema.nullable(),

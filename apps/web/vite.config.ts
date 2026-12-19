@@ -34,6 +34,7 @@ export default defineConfig({
         })),
       },
       workbox: {
+        clientsClaim: true,
         navigateFallback: "index.html",
         navigateFallbackDenylist: [/^\/api(?:[/?]|$)/i, /^\/health/],
         globPatterns: ["**/*.{html,css,js}"],

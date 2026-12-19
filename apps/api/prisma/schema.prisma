@@ -230,6 +230,7 @@ model MealPlan {
   updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
   deletedAt   DateTime?      @db.Timestamptz(3)
   snapshots   PlanSnapshot[]
+  purchases   ShoppingItem[]
 
   @@id([workspaceId, id])
   @@index([workspaceId, updatedAt])
@@ -265,4 +266,21 @@ model MealPlanEntry {
   @@unique([workspaceId, planId, date, meal])
   @@index([workspaceId, planId, snapshot])
   @@map("meal_plan_entries")
+}
+
+model ShoppingItem {
+  workspaceId String    @db.Uuid
+  id          String    @db.Uuid
+  planId      String    @db.Uuid
+  plan        MealPlan  @relation(fields: [workspaceId, planId], references: [workspaceId, id], onDelete: Cascade)
+  listId      String    @db.Uuid
+  data        Json
+  version     Int
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  @@id([workspaceId, id])
+  @@index([workspaceId, planId, listId])
+  @@map("shopping_items")
 }

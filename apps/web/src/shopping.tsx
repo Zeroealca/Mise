@@ -1,0 +1,782 @@
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  deriveId,
+  liveQuery,
+  type EditContext,
+  type LocalStore,
+} from "@mise/sync";
+import {
+  calendar,
+  shoppingSchema,
+  listKey,
+  productKey,
+  consolidate,
+  balance,
+  scale,
+  displayAmount,
+  units,
+  type Purchase,
+  type Plan,
+  type Need,
+} from "@mise/validation";
+import { allowed, AuthorizationLifetime } from "./access";
+import { explain } from "./recipe-errors";
+
+type Saved = { data: Purchase; context: EditContext };
+type Row = { data: Purchase; context?: EditContext; need?: Need };
+type AmountEdit = {
+  original: Row;
+  value: string;
+  reviewing?: Row;
+};
+const rowKey = ({ data, context }: Row) =>
+  data.ingredientId ? productKey(data) : context!.aggregateId;
+// Demand (people, display unit, recipe) is independent of the purchase.
+function sameRevision(a: Row, b: Row) {
+  return (
+    a.context?.baseVersion === b.context?.baseVersion &&
+    a.context?.remoteVersion === b.context?.remoteVersion &&
+    a.context?.draftId === b.context?.draftId
+  );
+}
+const checked = (r: Purchase) => r.bought !== false && r.bought !== "0";
+function describe({ data: r, need }: Row) {
+  const required = need
+    ? need.quantity
+    : r.quantity
+      ? scale(r.quantity, 1, 1)
+      : null;
+  const unit = r.ingredientId ? units[r.unit] : r.unit;
+  const amount = (v: string) =>
+    r.ingredientId ? displayAmount(v, unit) : (v + " " + unit).trim();
+  const inactive = r.excluded
+    ? "Excluido"
+    : r.ingredientId && !need
+      ? "Ya no se necesita"
+      : "";
+  const pending = required ? balance(required, String(r.bought)) : null;
+  const done = pending === null ? checked(r) : pending === "0";
+  const name = need?.names[0] ?? r.name;
+  const detail = [
+    inactive,
+    required
+      ? amount(required)
+      : need
+        ? "Al gusto"
+        : r.ingredientId
+          ? ""
+          : unit,
+    typeof r.bought === "string"
+      ? "Comprado " + amount(r.bought)
+      : done
+        ? "Comprado"
+        : "Pendiente",
+    pending && !inactive ? "Pendiente " + amount(pending) : "",
+    ...(need?.notes ?? []),
+    r.note,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return {
+    inactive,
+    name,
+    done,
+    detail,
+    unit,
+    required,
+    text: (done ? "[x] " : "[ ] ") + name + " · " + detail,
+  };
+}
+const manualFields = ["name", "quantity", "unit", "note"] as const;
+type Fields = Record<(typeof manualFields)[number], string>;
+type ManualEdit = { original: Row | undefined; fields: Fields };
+function fieldsOf(data?: Purchase): Fields {
+  return {
+    name: data?.name ?? "",
+    quantity: data?.quantity ?? "",
+    unit: data?.unit ?? "",
+    note: data?.note ?? "",
+  };
+}
+function summary(f: Fields) {
+  return [
+    f.name,
+    [f.quantity || "Sin cantidad", f.unit].filter(Boolean).join(" "),
+    f.note || "Sin nota",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+// Quantity and unit describe one measure. Never transfer a quantity to a
+// different unit merely because both changes touched distinct inputs.
+function mergeManual(edit: ManualEdit, row: Row | undefined) {
+  const base = fieldsOf(edit.original?.data),
+    latest = fieldsOf(row?.data);
+  const next = { ...latest };
+  let conflict = false;
+  for (const group of [["name"], ["quantity", "unit"], ["note"]] as const) {
+    if (!group.some((k) => edit.fields[k] !== base[k])) continue;
+    for (const k of group) next[k] = edit.fields[k].trim();
+    if (
+      group.some((k) => latest[k] !== base[k]) &&
+      group.some((k) => latest[k] !== next[k])
+    )
+      conflict = true;
+  }
+  return { next, conflict };
+}
+type Report = (dirty: boolean) => void;
+export default function Shopping({
+  report,
+  db,
+  p,
+  id,
+}: {
+  db: LocalStore;
+  p: Plan;
+  id: string;
+  report: Report;
+}) {
+  const last = p.entries.at(-1)!.date;
+  const [mode, choose] = useState("Plan completo"),
+    [day, pick] = useState(p.start),
+    [until, finish] = useState(last),
+    [week, move] = useState(0);
+  const start =
+    mode === "Plan completo"
+      ? p.start
+      : mode === "Semana"
+        ? calendar(p.start, week * 7)
+        : day;
+  const end =
+    mode === "Plan completo"
+      ? last
+      : mode === "Semana"
+        ? calendar(start, 6)
+        : mode === "Día"
+          ? day
+          : until;
+  const [saved, view] = useState<Saved[]>();
+  const [error, warn] = useState("");
+  useEffect(() => {
+    const sub = liveQuery(() =>
+      db.transaction("r", db.remote, db.drafts, async () => {
+        const rows = (await db.visible()).filter(
+          (r) => r.entity === "shopping" && r.payload?.planId === id,
+        );
+        return Promise.all(
+          rows.map(async (r) => ({
+            data: shoppingSchema.parse(r.payload),
+            context: (await db.edit(r.aggregateId)).context,
+          })),
+        );
+      }),
+    ).subscribe({ next: view, error: (e) => warn(explain(e)) });
+    return () => sub.unsubscribe();
+  }, [db, id]);
+  const valid = start >= p.start && end <= last && start <= end && !!end;
+  const key = listKey(id, start, end);
+  const [current, set] = useState<{ key: string; listId: string }>();
+  useEffect(() => {
+    let alive = true;
+    void deriveId(key)
+      .then((listId) => {
+        if (alive) set({ key, listId });
+      })
+      .catch((e) => warn(explain(e)));
+    return () => {
+      alive = false;
+    };
+  }, [key]);
+  const ranges = new Map(saved?.map(({ data: r }) => [r.listId, r]));
+  return (
+    <div className="shopping">
+      <h3>Lista de compras</h3>
+      <label>
+        Alcance
+        <select value={mode} onChange={(e) => choose(e.target.value)}>
+          {["Plan completo", "Semana", "Día", "Intervalo"].map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+      </label>
+      {mode === "Semana" ? (
+        <label>
+          Semana del plan
+          <select value={week} onChange={(e) => move(Number(e.target.value))}>
+            {Array.from({ length: p.weeks }, (_, i) => (
+              <option value={i} key={i}>
+                {i + 1} · {calendar(p.start, i * 7)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        mode !== "Plan completo" && (
+          <label>
+            Desde
+            <input
+              type="date"
+              min={p.start}
+              max={last}
+              value={day}
+              onChange={(e) => pick(e.target.value)}
+            />
+          </label>
+        )
+      )}
+      {mode === "Intervalo" && (
+        <label>
+          Hasta
+          <input
+            type="date"
+            min={day}
+            max={last}
+            value={until}
+            onChange={(e) => finish(e.target.value)}
+          />
+        </label>
+      )}
+      {ranges.size > 0 && (
+        <label>
+          Listas con cambios
+          <select
+            value=""
+            onChange={(e) => {
+              const r = ranges.get(e.target.value);
+              if (r) {
+                pick(r.start);
+                finish(r.end);
+                choose("Intervalo");
+              }
+            }}
+          >
+            <option value="">Abrir intervalo…</option>
+            {[...ranges.values()].map((r) => (
+              <option key={r.listId} value={r.listId}>
+                {r.start} – {r.end}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {!valid ? (
+        <p role="alert">Elige fechas ordenadas dentro del plan.</p>
+      ) : (
+        current?.key === key &&
+        saved && (
+          <Checklist
+            report={report}
+            key={key}
+            db={db}
+            p={p}
+            scope={{ planId: id, start, end, listId: current.listId }}
+            saved={saved.filter((r) => r.data.listId === current.listId)}
+          />
+        )
+      )}
+    </div>
+  );
+}
+type Scope = Pick<Purchase, "listId" | "planId" | "start" | "end">;
+function Checklist({
+  report,
+  db,
+  p,
+  scope,
+  saved,
+}: {
+  db: LocalStore;
+  p: Plan;
+  scope: Scope;
+  report: Report;
+  saved: Saved[];
+}) {
+  const { start, end } = scope;
+  const [filter, show] = useState("Todos"),
+    [message, tell] = useState(""),
+    [busy, wait] = useState(false);
+  const [sections, enable] = useState([true, true, true]);
+  const authorization = useContext(AuthorizationLifetime);
+  const printing = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const cancel = () => printing.current?.abort();
+    authorization?.addEventListener("abort", cancel);
+    return () => {
+      authorization?.removeEventListener("abort", cancel);
+      cancel();
+    };
+  }, [authorization, db]);
+  async function print() {
+    if (!authorization || authorization.aborted) return;
+    printing.current?.abort();
+    const lifetime = new AbortController();
+    printing.current = lifetime;
+    try {
+      if (!allowed(db.account)) return;
+      const { printPlan } = await import("./print");
+      if (!lifetime.signal.aborted)
+        printPlan(p, start, end, lines, sections, lifetime, () =>
+          allowed(db.account),
+        );
+    } catch {
+      if (printing.current === lifetime && !authorization.aborted)
+        tell(
+          "No se pudo imprimir. Reduce el intervalo (máximo 2 millones de caracteres y 20 000 bloques).",
+        );
+    }
+  }
+  const [edits, setEdits] = useState(new Map<string, AmountEdit>());
+  function edit(key: string, next?: AmountEdit) {
+    setEdits((previous) => {
+      const result = new Map(previous);
+      if (next) result.set(key, next);
+      else result.delete(key);
+      return result;
+    });
+  }
+  const writable = db.account.workspace.role === "OWNER";
+  const match = new Map(
+    saved
+      .filter((r) => r.data.ingredientId)
+      .map((r) => [productKey(r.data), r]),
+  );
+  const rows: Row[] = saved.filter((r) => !r.data.ingredientId);
+  for (const need of consolidate(p, start, end)) {
+    const data = shoppingSchema.parse({
+      ...scope,
+      ingredientId: need.ingredientId,
+      unit: need.unit,
+      name: need.names[0],
+      note: "",
+      excluded: false,
+      quantity: null,
+      bought: need.quantity ? "0" : false,
+    });
+    const key = productKey(data);
+    rows.push({ ...(match.get(key) ?? { data }), need });
+    match.delete(key);
+  }
+  rows.push(...match.values());
+  const items = rows
+    .map((row) => ({ row, ...describe(row) }))
+    .sort(
+      (a, b) =>
+        Number(!!a.inactive) - Number(!!b.inactive) ||
+        a.name.localeCompare(b.name, "es"),
+    );
+  const available = new Set(
+    items.filter((i) => i.required && !i.inactive).map((i) => rowKey(i.row)),
+  );
+  const active = items.filter((i) => !i.inactive),
+    count = active.filter((i) => i.done).length;
+  const title = start + " – " + end + " · " + p.people + " personas";
+  const lines = active.map((i) => i.text);
+  async function save(
+    context: EditContext | undefined,
+    value: Purchase | null,
+  ) {
+    wait(true);
+    tell("");
+    try {
+      const data = value && shoppingSchema.parse(value);
+      const ctx = context ?? {
+        ...db.create("shopping"),
+        aggregateId: data?.ingredientId
+          ? await deriveId(productKey(data))
+          : crypto.randomUUID(),
+      };
+      if (!allowed(db.account) || !writable) throw new Error("expired");
+      await db.write(
+        ctx,
+        data ? (ctx.baseVersion ? "update" : "create") : "delete",
+        data,
+      );
+      return true;
+    } catch (e) {
+      tell(
+        e instanceof Error && ["ZodError", "RangeError"].includes(e.name)
+          ? "Revisa el nombre y la cantidad positiva (ej. 1/3)."
+          : explain(e),
+      );
+      return false;
+    } finally {
+      wait(false);
+    }
+  }
+  const [manuals, setManuals] = useState(new Map<string, ManualEdit>());
+  const dirty = manuals.size > 0 || [...edits.values()].some((e) => !!e.value);
+  useEffect(() => {
+    report(dirty);
+    return () => report(false);
+  }, [dirty, report]);
+  function changeManual(key: string, edit?: ManualEdit) {
+    setManuals((previous) => {
+      const result = new Map(previous);
+      if (edit) result.set(key, edit);
+      else result.delete(key);
+      return result;
+    });
+  }
+  function manual(row?: Row) {
+    const key = row ? rowKey(row) : "new";
+    const draft = manuals.get(key);
+    const fields = draft?.fields ?? fieldsOf(row?.data);
+    function control(k: keyof Fields) {
+      return (
+        <input
+          name={k}
+          required={k === "name"}
+          maxLength={
+            k === "name"
+              ? 120
+              : k === "unit"
+                ? 30
+                : k === "note"
+                  ? 300
+                  : undefined
+          }
+          disabled={busy}
+          value={fields[k]}
+          onChange={(e) => {
+            const original = draft?.original ?? row;
+            const updated = { ...fields, [k]: e.target.value };
+            const base = fieldsOf(original?.data);
+            changeManual(
+              key,
+              manualFields.some((f) => updated[f] !== base[f])
+                ? { original, fields: updated }
+                : undefined,
+            );
+          }}
+        />
+      );
+    }
+    return (
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!draft || busy) return;
+          const { next, conflict } = mergeManual(draft, row);
+          const old = row?.data;
+          const quantity = next.quantity || null;
+          const compatible =
+            old && old.unit === next.unit && !!old.quantity === !!quantity;
+          if (
+            conflict &&
+            old &&
+            !confirm(
+              [
+                "El producto cambió.",
+                "Actual · " + summary(fieldsOf(old)),
+                "Al guardar · " + summary(next),
+                "¿Aplicar estos cambios? Cancelar conserva el borrador.",
+              ].join("\n"),
+            )
+          )
+            return;
+          if (
+            old &&
+            !compatible &&
+            checked(old) &&
+            !confirm(
+              describe({ data: old }).detail +
+                "\nCambiar la unidad o el tipo de cantidad reinicia la compra. ¿Continuar?",
+            )
+          )
+            return;
+          if (
+            await save(row?.context, {
+              ...scope,
+              ...next,
+              quantity,
+              ingredientId: null,
+              bought: compatible ? old.bought : quantity ? "0" : false,
+              excluded: false,
+            })
+          )
+            changeManual(key);
+        }}
+      >
+        <label>Producto{control("name")}</label>
+        <label>Cantidad opcional{control("quantity")}</label>
+        <label>Unidad opcional{control("unit")}</label>
+        <label>Nota opcional{control("note")}</label>
+        {draft?.original && row && !sameRevision(draft.original, row) && (
+          <p role="status">Datos actuales · {summary(fieldsOf(row.data))}</p>
+        )}
+        <button disabled={busy || !draft}>
+          {row ? "Guardar producto" : "Añadir producto"}
+        </button>
+        {draft && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={() => changeManual(key)}
+          >
+            Descartar cambios
+          </button>
+        )}
+      </form>
+    );
+  }
+  const present = new Set(rows.map(rowKey));
+  return (
+    <>
+      <p>{title}</p>
+      <p aria-live="polite">
+        {count} de {active.length} comprados
+      </p>
+      <progress
+        className="w-full accent-orange-800"
+        aria-label="Progreso de compras"
+        max={active.length || 1}
+        value={count}
+      />
+      <label>
+        Mostrar
+        <select value={filter} onChange={(e) => show(e.target.value)}>
+          {["Todos", "Pendientes", "Comprados"].map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+      </label>
+      {message && <p role="status">{message}</p>}
+      {[...manuals].map(
+        ([key, draft]) =>
+          draft.original &&
+          !present.has(key) && (
+            <div key={key} role="alert">
+              Producto eliminado. Cambios sin guardar · {summary(draft.fields)}
+              <button type="button" onClick={() => changeManual(key)}>
+                Descartar cambios
+              </button>
+            </div>
+          ),
+      )}
+      {[...edits].map(([key, editing]) => {
+        if (!editing.value || available.has(key)) return null;
+        const original = describe(editing.original);
+        return (
+          <section key={key} role="alert">
+            {original.name} ya no admite esta compra. Tu cantidad sin guardar es{" "}
+            {editing.value} {original.unit}.
+            <button className="secondary" onClick={() => edit(key)}>
+              Descartar cantidad
+            </button>
+          </section>
+        );
+      })}
+      {items
+        .filter(
+          (i) =>
+            filter === "Todos" ||
+            (!i.inactive && i.done === (filter === "Comprados")),
+        )
+        .map(({ row, name, detail, done, inactive, required, unit }) => {
+          const { data: r, context, need } = row;
+          const key = rowKey(row);
+          const editing = edits.get(key);
+          const reviewing =
+            editing?.reviewing && sameRevision(editing.reviewing, row)
+              ? editing.reviewing
+              : undefined;
+          const compatible = !editing || editing.original.data.unit === r.unit;
+          return (
+            <article key={key}>
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={busy || !!inactive || !writable}
+                  checked={done}
+                  onChange={() =>
+                    void save(context, {
+                      ...r,
+                      name,
+                      bought: required ? (done ? "0" : required) : !done,
+                    })
+                  }
+                />
+                <strong>{name}</strong>
+                {!r.ingredientId && " · Manual"}
+              </label>
+              <p>{detail}</p>
+              {need && need.names.length > 1 && (
+                <p>Nombres históricos · {need.names.join(", ")}</p>
+              )}
+              {writable && (
+                <details
+                  onToggle={(e) => {
+                    if (!required || inactive) return;
+                    if (e.currentTarget.open) {
+                      if (!editing) edit(key, { original: row, value: "" });
+                    } else if (!editing?.value) edit(key);
+                  }}
+                >
+                  <summary className="cursor-pointer">
+                    Opciones de {name}
+                  </summary>
+                  {required && !inactive && (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!editing || busy) return;
+                        const value = editing.value.trim();
+                        let bought: string;
+                        try {
+                          bought = value === "0" ? "0" : scale(value, 1, 1);
+                        } catch {
+                          tell("Usa una cantidad positiva, una fracción o 0.");
+                          return;
+                        }
+                        if (
+                          !sameRevision(editing.original, row) &&
+                          !reviewing
+                        ) {
+                          edit(key, { ...editing, reviewing: row });
+                          return;
+                        }
+                        if (!compatible) return;
+                        const base = reviewing ?? editing.original;
+                        if (await save(base.context, { ...r, name, bought }))
+                          edit(key);
+                      }}
+                    >
+                      <label>
+                        Total comprado{" "}
+                        {editing ? describe(editing.original).unit : unit}
+                        <input
+                          required
+                          name="amount"
+                          disabled={busy}
+                          placeholder={String(r.bought)}
+                          value={editing?.value ?? ""}
+                          onKeyDown={(e) => {
+                            if (reviewing && e.key === "Enter")
+                              e.preventDefault();
+                          }}
+                          onChange={(e) =>
+                            edit(key, {
+                              original: editing?.original ?? row,
+                              value: e.target.value,
+                            })
+                          }
+                        />
+                      </label>
+                      {reviewing && editing ? (
+                        <>
+                          <p role="alert">
+                            La compra cambió. Total actual {String(r.bought)}{" "}
+                            {unit}. Tu propuesta es {editing.value}{" "}
+                            {describe(editing.original).unit}.
+                            {compatible
+                              ? " Aplicar tu cantidad reemplaza el total actual."
+                              : " La unidad cambió. Vuelve a introducir el total en la unidad actual."}
+                          </p>
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() => edit(key)}
+                          >
+                            Conservar compra actual
+                          </button>
+                          {compatible && (
+                            <button disabled={busy}>Aplicar mi cantidad</button>
+                          )}
+                        </>
+                      ) : (
+                        <button disabled={busy}>Registrar compra</button>
+                      )}
+                    </form>
+                  )}
+                  {r.ingredientId ? (
+                    need && (
+                      <button
+                        className="secondary mt-2"
+                        disabled={busy}
+                        onClick={() =>
+                          void save(context, {
+                            ...r,
+                            name,
+                            excluded: !r.excluded,
+                          })
+                        }
+                      >
+                        {r.excluded
+                          ? "Volver a incluir"
+                          : "Excluir de esta lista"}
+                      </button>
+                    )
+                  ) : (
+                    <>
+                      {manual(row)}
+                      <button
+                        disabled={busy}
+                        className="secondary mt-2"
+                        onClick={() =>
+                          confirm("¿Eliminar " + name + "?") &&
+                          void save(context, null)
+                        }
+                      >
+                        Eliminar producto
+                      </button>
+                    </>
+                  )}
+                </details>
+              )}
+            </article>
+          );
+        })}
+      {writable && (
+        <details>
+          <summary className="cursor-pointer">Producto adicional</summary>
+          {manual()}
+        </details>
+      )}
+      <button
+        className="secondary"
+        onClick={() =>
+          void Promise.resolve()
+            .then(() =>
+              navigator.clipboard.writeText(
+                [p.name, title, ...lines].join("\n"),
+              ),
+            )
+            .then(
+              () => tell("Lista copiada."),
+              () => tell("Revisa el permiso del portapapeles."),
+            )
+        }
+      >
+        Copiar lista
+      </button>
+      <h3>Exportar a PDF</h3>
+      {["Calendario", "Compras", "Recetas"].map((name, i) => (
+        <label key={name}>
+          <input
+            type="checkbox"
+            checked={sections[i]}
+            onChange={() => enable(sections.map((v, j) => (i === j ? !v : v)))}
+          />
+          {name}
+        </label>
+      ))}
+      <p>
+        Elige «Guardar como PDF» en impresión, papel A4 y sin encabezados del
+        navegador.
+      </p>
+      <button disabled={!sections.some(Boolean)} onClick={() => void print()}>
+        Imprimir o guardar PDF
+      </button>
+    </>
+  );
+}

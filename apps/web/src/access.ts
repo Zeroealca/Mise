@@ -1,7 +1,10 @@
+import { createContext } from "react";
 import { Grants, valid, scope } from "@mise/sync";
 import { accessSchema, protocol, type Access } from "@mise/validation";
 import { ApiError, request, restore, type SessionState } from "./session";
 
+// Carries the existing Account cancellation signal to private, deferred views.
+export const AuthorizationLifetime = createContext<AbortSignal | null>(null);
 export const grants = new Grants();
 export const gateKey = "mise-access-v2";
 export type Denial = "auth" | "forbidden" | "missing" | "closing";

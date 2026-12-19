@@ -2,6 +2,7 @@
 import { registerSW } from "virtual:pwa-register";
 import { scope, storageMessage, type LocalStore } from "@mise/sync";
 import {
+  AuthorizationLifetime,
   channel,
   gateKey,
   invalidate,
@@ -71,6 +72,7 @@ const messages: Record<string, string> = {
 };
 function Account() {
   const [state, setState] = useState<SessionState>({ kind: "loading" });
+  const [lifetime, setLifetime] = useState<AbortSignal | null>(null);
   const [message, setMessage] = useState("");
   const [attempt, retry] = useState(0);
   const { pathname } = useLocation();
@@ -125,7 +127,10 @@ function Account() {
           refresh();
           return;
         }
-        if (result.kind === "active") setMessage("");
+        if (result.kind === "active") {
+          setLifetime(signal);
+          setMessage("");
+        }
         setState(result);
       })
       .catch((e) => {
@@ -239,22 +244,24 @@ function Account() {
         <h2>Hola, {state.user.name}</h2>
         <p>Tu espacio personal</p>
         <strong className="mb-6 block text-xl">{state.workspace.name}</strong>
-        <SyncPanel
-          key={scope(state)}
-          account={state}
-          logout={logout}
-          stop={stop}
-          onChange={() => {
-            hide();
-            try {
-              if (allowed(state)) localStorage.setItem(gateKey, "checking");
-              refresh();
-            } catch (e) {
-              fail(storageMessage(e));
-            }
-          }}
-          onInvalid={deny}
-        />
+        <AuthorizationLifetime.Provider value={lifetime}>
+          <SyncPanel
+            key={scope(state)}
+            account={state}
+            logout={logout}
+            stop={stop}
+            onChange={() => {
+              hide();
+              try {
+                if (allowed(state)) localStorage.setItem(gateKey, "checking");
+                refresh();
+              } catch (e) {
+                fail(storageMessage(e));
+              }
+            }}
+            onInvalid={deny}
+          />
+        </AuthorizationLifetime.Provider>
         {message && <p role="alert">{message}</p>}
       </section>
     );

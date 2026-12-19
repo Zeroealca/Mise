@@ -67,3 +67,57 @@ main:has(.planner) > div {
 .planner select {
   min-width: 0;
 }
+
+.shopping {
+  @apply grid gap-3 min-w-0;
+  overflow-wrap: anywhere;
+}
+.shopping input[type="checkbox"] {
+  @apply inline size-5 align-middle mr-2;
+}
+.shopping form {
+  @apply grid gap-3;
+}
+#print-plan {
+  display: none;
+}
+@page {
+  size: A4;
+  margin: 16mm;
+}
+@media print {
+  body:has(#print-plan) > :not(#print-plan) {
+    display: none !important;
+  }
+  #print-plan {
+    display: block;
+    color: #191512;
+    background: white;
+    font: 11pt/1.4 system-ui;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  #print-plan :is(h1, h2, h3, h4) {
+    break-after: avoid;
+    font-weight: 700;
+    margin: 4mm 0 1mm;
+  }
+  #print-plan h1 {
+    font:
+      bold 22pt Georgia,
+      serif;
+  }
+  #print-plan h2 {
+    color: #833608;
+    font-size: 17pt;
+    border-bottom: 1pt solid;
+  }
+  #print-plan h3 {
+    font-size: 13pt;
+  }
+  #print-plan p {
+    margin: 0 0 1.5mm;
+    orphans: 3;
+    widows: 3;
+  }
+}

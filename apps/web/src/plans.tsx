@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { LocalStore, liveQuery, type EditContext } from "@mise/sync";
 import {
   alternatives,
@@ -22,6 +22,7 @@ import {
 import { allowed } from "./access";
 import { explain } from "./recipe-errors";
 
+const Shopping = lazy(() => import("./shopping"));
 const uuid = () => crypto.randomUUID();
 const dateLabel = (value: string) =>
   new Date(value + "T00:00Z").toLocaleDateString("es", {
@@ -117,6 +118,7 @@ export default function Planner({
     pool: [],
     plans: [],
   });
+  const [shopping, shop] = useState(false);
   const [selected, select] = useState("");
   const [week, move] = useState(0);
   const [editor, edit] = useState<Editor>();
@@ -142,6 +144,7 @@ export default function Planner({
   }, [dirty, report]);
   const item = plans.find((r) => r.id === selected);
   function open(id: string) {
+    shop(false);
     select(id);
     move(0);
     edit(undefined);
@@ -360,6 +363,24 @@ export default function Planner({
       </section>
     );
   const { p, context } = item;
+  if (shopping)
+    return (
+      <section className="book planner">
+        <button
+          className="secondary"
+          onClick={() => {
+            if (!dirty || confirm("¿Descartar los cambios sin guardar?"))
+              shop(false);
+          }}
+        >
+          Volver al plan
+        </button>
+        <h2>{p.name}</h2>
+        <Suspense fallback="Preparando lista…">
+          <Shopping report={mark} db={db} p={p} id={selected} />
+        </Suspense>
+      </section>
+    );
   const count = p.meals.length,
     offset = week * 7 * count;
   const source = (i: number) => p.snapshots[p.entries[i]!.snapshot]!;
@@ -406,6 +427,7 @@ export default function Planner({
         Mis planes
       </button>
       <h2>{p.name}</h2>
+      <button onClick={() => shop(true)}>Lista de compras y PDF</button>
       <p>
         {interval(p)} · {item.status}
       </p>
