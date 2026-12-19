@@ -566,3 +566,266 @@ test(
     );
   },
 );
+
+import {
+  balance,
+  consolidate,
+  displayAmount,
+  listKey,
+  productKey,
+  shoppingSchema,
+} from "@mise/validation";
+import {
+  deriveId,
+  exportBackup,
+  preview,
+  commitImport,
+} from "../../../packages/sync/dist/index.js";
+test("F5 exact families, historical identity, calendar and changing demand", () => {
+  const other = uuid();
+  const lines = [
+    ["500", "g"],
+    ["1/2", "kg"],
+    ["250", "ml"],
+    ["0,75", "l"],
+    ["1/3", "cup"],
+    ["1/6", "cup"],
+    ["2", "unit"],
+    [null, "taste"],
+    ["1", "g", other],
+  ];
+  const snapshots = lines.map(([quantity, unit, key], i) => ({
+    portions: 2,
+    names: [i === 1 ? "Antiguo" : "Harina"],
+    ingredients: [
+      {
+        quantity,
+        unit,
+        ingredientId: key ?? ingredientId,
+        note: i === 1 ? "tamizada" : null,
+      },
+    ],
+  }));
+  const entries = lines.map((_, snapshot) => ({
+    date: "2028-03-01",
+    snapshot,
+  }));
+  const plan = {
+    snapshots,
+    entries: [...entries, { ...entries[0], date: "2028-03-02" }],
+    people: 2,
+  };
+  const rows = consolidate(plan, "2028-03-01", "2028-03-01");
+  assert.deepEqual(
+    rows.map((r) => r.quantity),
+    ["1000", "1000", "1/2", "2", null, "1"],
+  );
+  assert.equal(displayAmount(rows[0].quantity, "g"), "1 kg");
+  assert.equal(displayAmount(rows[1].quantity, "ml"), "1 L");
+  assert.deepEqual(rows[0].names, ["Harina", "Antiguo"]);
+  assert.deepEqual(rows[0].notes, ["tamizada"]);
+  assert.equal(
+    consolidate(plan, "2028-03-01", "2028-03-02")[0].quantity,
+    "1500",
+  );
+  assert.throws(() => consolidate(plan, "2028-02-29", "2028-03-02"));
+  plan.people = 3;
+  assert.equal(
+    consolidate(plan, "2028-03-02", "2028-03-02")[0].quantity,
+    "750",
+  );
+  assert.equal(balance("800", "500"), "300");
+  assert.equal(balance("400", "500"), "0");
+  assert.equal(balance("1/2", "1/3"), "1/6");
+});
+test("F5 consolidation benchmark", () => {
+  for (const weeks of [1, 2, 4, 12, 52]) {
+    const p = make({ ...free, weeks }, [source()]);
+    const times = [];
+    for (let i = 0; i < 31; i++) {
+      const start = performance.now();
+      const rows = consolidate(p, p.start, p.entries.at(-1).date);
+      times.push(performance.now() - start);
+      assert.equal(rows.length, 1);
+    }
+    console.log(
+      "F5 weeks, first and median ms",
+      weeks,
+      times[0],
+      times.sort((a, b) => a - b)[15],
+    );
+  }
+  const p = make({ ...free, weeks: 12 }, [source()]);
+  const lines = Array.from({ length: 1000 }, () => ({
+    ...recipe.ingredients[0],
+    ingredientId: uuid(),
+  }));
+  p.snapshots[0].ingredients = lines;
+  p.snapshots[0].names = lines.map((_, i) => "Producto " + i);
+  const start = performance.now();
+  assert.equal(consolidate(p, p.start, p.entries.at(-1).date).length, 1000);
+  console.log("F5 1000 products ms", performance.now() - start);
+});
+test("F5 portable backup, historical sources, invalid data and atomic rollback", async (t) => {
+  const db = new LocalStore({
+    workspace: { id: uuid() },
+    user: { id: uuid() },
+  });
+  t.after(() => db.delete());
+  const p = make(free, [source()]);
+  const planId = (await db.write(db.create("plan"), "create", p)).aggregateId;
+  const listId = await deriveId(listKey(planId, p.start, p.start));
+  const data = {
+    listId,
+    planId,
+    start: p.start,
+    end: p.start,
+    name: "Papel",
+    unit: "rollos",
+    quantity: "2",
+    note: "Extra",
+    bought: "1",
+    ingredientId: null,
+    excluded: false,
+  };
+  assert.equal(
+    shoppingSchema.safeParse({ ...data, bought: "1/0" }).success,
+    false,
+  );
+  const manual = await db.write(db.create("shopping"), "create", data);
+  console.log("F5 manual bytes", Buffer.byteLength(JSON.stringify(manual)));
+  const text = await exportBackup(db);
+  const obj = JSON.parse(text);
+  assert.equal(obj.archivedIngredients.length, 1);
+  for (const value of [
+    { format: "v2" },
+    { plans: [] },
+    { archivedRecipes: [] },
+    { token: "x" },
+    { shopping: [...obj.shopping, ...obj.shopping] },
+  ])
+    await assert.rejects(preview(db, JSON.stringify({ ...obj, ...value })));
+  const batch = await preview(db, text);
+  let calls = 0;
+  await assert.rejects(commitImport(batch, () => ++calls < 3));
+  assert.equal(await db.outbox.count(), 2);
+  await commitImport(batch, () => true);
+  const copy = batch.rows.find((r) => r.entity === "plan");
+  assert.notEqual(copy.id, planId);
+  assert.notEqual(copy.data.snapshots[0].recipeId, p.snapshots[0].recipeId);
+  assert.equal(batch.rows.at(-1).data.planId, copy.id);
+  assert.equal(batch.rows.at(-1).data.bought, "1");
+  assert.equal((await db.visible()).length, 4);
+});
+test(
+  "F5 PostgreSQL check replay, isolation, rollback and competing edits",
+  { skip: !process.env.TEST_DATABASE_URL },
+  async (t) => {
+    const db = new PrismaService(),
+      sync = new SyncService(db);
+    t.after(() => db.$disconnect());
+    const { id: u } = await db.user.create({
+      data: { name: "F5", email: uuid() + "@example.org" },
+    });
+    const { id: w } = await db.workspace.findUniqueOrThrow({
+      where: { personalOwnerId: u },
+    });
+    const s = source(),
+      p = make(free, [s]),
+      planId = uuid();
+    const push = (...ops) => sync.push(u, w, ops);
+    const saved = await push(
+      op("ingredient", ingredientId, {
+        name: "Harina",
+        normalizedName: "harina",
+      }),
+      op("recipe", s.recipeId, recipe),
+      op("plan", planId, p),
+    );
+    assert.ok(saved.every((r) => r.status === "applied"));
+    const listId = await deriveId(listKey(planId, p.start, p.start));
+    const row = {
+      listId,
+      planId,
+      start: p.start,
+      end: p.start,
+      name: "Harina",
+      unit: "cup",
+      quantity: null,
+      note: "",
+      bought: "1/2",
+      ingredientId,
+      excluded: false,
+    };
+    const id = await deriveId(productKey(row)),
+      create = op("shopping", id, row);
+    console.log("F5 check bytes", Buffer.byteLength(JSON.stringify(create)));
+    await assert.rejects(sync.push(uuid(), w, [create]));
+    await assert.rejects(push(create, { ...create, operationId: "bad" }));
+    assert.equal(await db.shoppingItem.count({ where: { workspaceId: w } }), 0);
+    assert.equal(
+      (await push(op("shopping", uuid(), row)))[0].reason,
+      "invalid-data",
+    );
+    const result = await push(create);
+    assert.equal(result[0].status, "applied");
+    assert.deepEqual(await push(create), result);
+    const edits = await Promise.all(
+      ["0", "3"].map((bought) =>
+        push(op("shopping", id, { ...row, bought }, 1)),
+      ),
+    );
+    assert.deepEqual(
+      edits
+        .flat()
+        .map((r) => r.status)
+        .sort(),
+      ["applied", "conflict"],
+    );
+    // F5.1: invalid derived deletion and stale totals leave the winner intact.
+    const state = async () => ({
+      row: await db.shoppingItem.findUniqueOrThrow({
+        where: { workspaceId_id: { workspaceId: w, id } },
+      }),
+      cursor: (await db.workspace.findUniqueOrThrow({ where: { id: w } }))
+        .syncCursor,
+      events: await db.syncEvent.findMany({
+        where: { workspaceId: w },
+        orderBy: { cursor: "asc" },
+      }),
+    });
+    const before = await state();
+    assert.equal(before.row.version, 2);
+    const rejected = op("shopping", id, null, 2);
+    const refusal = await push(rejected);
+    assert.equal(refusal[0].reason, "invalid-data");
+    assert.deepEqual(await push(rejected), refusal);
+    assert.equal(
+      await db.syncReceipt.count({
+        where: { workspaceId: w, operationId: rejected.operationId },
+      }),
+      1,
+    );
+    assert.equal(
+      (await push(op("shopping", id, { ...row, bought: "200" }, 1)))[0].status,
+      "conflict",
+    );
+    assert.deepEqual(await state(), before);
+    const manualId = uuid(),
+      manual = { ...row, ingredientId: null, quantity: "800" };
+    const independent = await Promise.all([
+      push(op("shopping", id, { ...row, bought: "500" }, 2)),
+      push(op("shopping", manualId, manual)),
+    ]);
+    assert.ok(independent.flat().every((r) => r.status === "applied"));
+    const remove = op("shopping", manualId, null, 1);
+    assert.equal((await push(remove))[0].status, "applied");
+    assert.equal(
+      (await push(op("shopping", manualId, manual, 1)))[0].status,
+      "conflict",
+    );
+    const restore = { ...op("shopping", manualId, manual, 2), type: "restore" };
+    assert.equal((await push(restore))[0].status, "applied");
+    assert.equal((await state()).row.data.bought, "500");
+  },
+);
