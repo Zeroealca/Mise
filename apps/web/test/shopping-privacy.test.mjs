@@ -29,6 +29,7 @@ test(
       .locator("input[name=note]");
     await note.fill("Nota privada");
     const warning = p.waitForEvent("dialog");
+    await p.getByRole("button", { name: "Perfil y preferencias" }).click();
     const attempt = click(p, "Cerrar sesión");
     const dialog = await warning;
     await dialog.dismiss();
@@ -39,6 +40,7 @@ test(
     await print(p);
     await p.locator("#print-plan").waitFor({ state: "attached" });
     p.once("dialog", (d) => d.accept());
+    await p.getByRole("button", { name: "Perfil y preferencias" }).click();
     await click(p, "Cerrar sesión");
     await p.getByText("Crea tu cuenta").click();
     await field(p, "Nombre").fill("Bea");
@@ -85,6 +87,7 @@ test(
     await q.keyboard.press("Escape");
     assert.equal(await q.locator("#print-plan").count(), 0);
     await documentReady(q);
+    await p.getByRole("button", { name: "Perfil y preferencias" }).click();
     await click(p, "Cerrar sesión");
     await q
       .getByText(/Acceso local bloqueado|primer acceso requiere conexión/i)

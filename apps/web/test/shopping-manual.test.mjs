@@ -219,6 +219,7 @@ test(
       .getByText(/Comprado 1\/3 L/)
       .waitFor();
     await see(q, "Sincronizado");
+    await p.getByRole("button", { name: "Perfil y preferencias" }).click();
     await click(p, "Sincronizar ahora");
     await manual(p)
       .getByText(/Comprado 1\/3 L/)
@@ -237,6 +238,7 @@ test(
     assert.equal(ops[0].baseVersion, 3);
     assert.equal(ops[0].payload.bought, "1/3");
     assert.ok(!("snapshots" in ops[0].payload));
+    await q.getByRole("button", { name: "Perfil y preferencias" }).click();
     await click(q, "Sincronizar ahora");
     await manual(q)
       .locator("p")

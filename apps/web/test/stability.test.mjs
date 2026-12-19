@@ -79,6 +79,7 @@ test(
     for (const page of [p, q]) {
       page.setDefaultTimeout(7000);
       await page.goto(url);
+      await page.getByRole("button", { name: "Recetas", exact: true }).click();
       await text("Sincronizado", page);
       await page.evaluate(async () => {
         await navigator.serviceWorker.ready;
@@ -168,6 +169,7 @@ test(
       await text("Cambios pendientes");
       await c.setOffline(true);
       await p.reload();
+      await p.getByRole("button", { name: "Recetas", exact: true }).click();
       await text("Rechazado");
       assert.deepEqual((await table(p, "outbox"))[0].op, before);
       assert.equal(
@@ -206,6 +208,7 @@ test(
       };
       assert.deepEqual((await table(p, "drafts"))[0].payload, expected);
       await p.reload();
+      await p.getByRole("button", { name: "Recetas", exact: true }).click();
       await text("Rechazado");
       p.once("dialog", (d) => d.accept());
       await button("Conservar mi edición");
@@ -235,7 +238,7 @@ test(
       "Two duplicate ingredients, independent progress and safe discard",
       async () => {
         await c.setOffline(true);
-        await button("Recetas");
+        await button("Recetario");
         const pair = ["Tomate", "Pimiento"];
         await cook(p, "Sopa roja", pair, true);
         await cook(q, "Sopa verde", pair, true);
@@ -275,6 +278,7 @@ test(
           await text("Pendientes: " + n, q);
         }
         await q.reload();
+        await q.getByRole("button", { name: "Recetas", exact: true }).click();
         await q.getByText("Sopa blanca", { exact: true }).click();
         await button("Editar", q);
         const selectors = q.locator('select[name$="ingredientId"]');
@@ -349,6 +353,9 @@ test(
           const page = await b.newPage();
           page.setDefaultTimeout(8000);
           await page.goto(url);
+          await page
+            .getByRole("button", { name: "Recetas", exact: true })
+            .click();
           await text("Rechazado", page);
           pages.push(page);
         }
@@ -391,6 +398,7 @@ test(
         await button("Descartar receta local", q);
         await text("Pendientes: 0", q);
         await q.reload();
+        await q.getByRole("button", { name: "Recetas", exact: true }).click();
         await text("Sincronizado", q);
         const copy = (await table(q, "recovery")).find(
           (r) => r.aggregateId === previous.aggregateId,
@@ -559,6 +567,7 @@ test(
         const archived = JSON.parse(await rows.first().textContent());
         assert.deepEqual(pushes, []);
         await b.setOffline(true);
+        await button("Recetas", q);
         await cook(
           q,
           archived.payload.name,
@@ -588,6 +597,7 @@ test(
         });
         await button("Editar");
         await field("Paso 1").fill("Modificado");
+        await p.getByRole("button", { name: "Perfil y preferencias" }).click();
         await button("Cerrar sesión");
         assert.match(prompts[0], /sin guardar/);
         assert.doesNotMatch(prompts[0], /pendiente/);
@@ -599,6 +609,7 @@ test(
         await button("Ingredientes");
         await button("Nuevo ingrediente");
         await field("Nombre del ingrediente").fill("Sin guardar");
+        await p.getByRole("button", { name: "Perfil y preferencias" }).click();
         await button("Cerrar sesión");
         assert.match(prompts[1], /sin guardar.*pendiente/);
         assert.equal(
@@ -606,6 +617,7 @@ test(
           "Sin guardar",
         );
         accept = true;
+        await p.getByRole("button", { name: "Perfil y preferencias" }).click();
         await button("Cerrar sesión");
         // Hiding the account precedes the IndexedDB logout transaction.
         // Keep the context offline until local blocking has completed.
@@ -625,6 +637,7 @@ test(
         );
         await login(c, credentials, false);
         await p.reload();
+        await p.getByRole("button", { name: "Recetas", exact: true }).click();
         await text("Sincronizado");
         await p.getByText("Sopa roja", { exact: true }).click();
         await button("Editar");
@@ -632,6 +645,7 @@ test(
         await p.route("**/api/workspaces/access", (r) =>
           r.fulfill({ status: 401 }),
         );
+        await p.getByRole("button", { name: "Perfil y preferencias" }).click();
         await button("Sincronizar ahora");
         await p.getByRole("heading", { name: "Iniciar sesión" }).waitFor();
         assert.equal(prompts.length, 3);
@@ -641,7 +655,9 @@ test(
           clean.push(d.message());
           return d.dismiss();
         });
+        await button("Recetas", q);
         await button("Nueva receta", q);
+        await q.getByRole("button", { name: "Perfil y preferencias" }).click();
         await button("Cerrar sesión", q);
         await q.getByRole("heading", { name: "Iniciar sesión" }).waitFor();
         assert.deepEqual(clean, []);

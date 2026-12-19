@@ -1,73 +1,522 @@
 @import "tailwindcss";
-
-@layer base {
-  h2 {
-    @apply mb-5 text-2xl font-semibold;
+@font-face {
+  font-family: Inter;
+  src: url("./fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Lora;
+  src: url("./fonts/lora.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+@theme {
+  --font-serif: Lora, Georgia, serif;
+  --font-sans: Inter, system-ui, sans-serif;
+  --spacing: 0.25rem;
+  --radius-control: 0.8rem;
+  --radius-panel: 1.35rem;
+  --ease-natural: ease-out;
+}
+:root {
+  color-scheme: light;
+  --background: #f7f8f3;
+  --surface: #fff;
+  --surface-elevated: #fff;
+  --foreground: #243b2d;
+  --muted-foreground: #52665a;
+  --primary: #315d45;
+  --primary-foreground: white;
+  --secondary: #e4eddf;
+  --accent: #98462e;
+  --border: #d6e1d4;
+  --input: #748475;
+  --focus-ring: #a34b30;
+  --success: #206644;
+  --warning: #84550a;
+  --destructive: #a12832;
+  --destructive-foreground: white;
+  --shadow: 0 6px 24px #243b2d0a;
+  --motion: 150ms;
+  --gutter: clamp(1rem, 4vw, 3.5rem);
+  --dock: calc(5.5rem + env(safe-area-inset-bottom));
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
   }
-  input {
-    @apply mt-1 block w-full rounded-xl border border-stone-500 bg-transparent p-3;
+}
+@supports (color: light-dark(white, black)) {
+  :root {
+    --background: light-dark(#f7f8f3, #151d18);
+    --surface: light-dark(white, #232f27);
+    --surface-elevated: light-dark(white, #2a382e);
+    --foreground: light-dark(#243b2d, #eaf1e8);
+    --muted-foreground: light-dark(#52665a, #acbfaf);
+    --primary: light-dark(#315d45, #a7ceab);
+    --primary-foreground: light-dark(white, #15291b);
+    --secondary: light-dark(#e4eddf, #314538);
+    --accent: light-dark(#98462e, #e8a080);
+    --border: light-dark(#d6e1d4, #3e5344);
+    --input: light-dark(#748475, #829887);
+    --focus-ring: light-dark(#a34b30, #ffb391);
+    --success: light-dark(#206644, #9cdbb6);
+    --warning: light-dark(#84550a, #f8ca79);
+    --destructive: light-dark(#a12832, #ffacae);
+    --destructive-foreground: light-dark(white, #401116);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion: 0ms;
+  }
+}
+@layer base {
+  html {
+    background: var(--background);
+    color: var(--foreground);
+    scroll-padding-block: 4rem var(--dock);
+    accent-color: var(--primary);
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+  h2 {
+    font-size: clamp(1.6rem, 3vw, 2.2rem);
+  }
+  h3 {
+    font-size: 1.25rem;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    border-radius: var(--radius-control);
+    min-width: 0;
+    width: 100%;
+    min-height: 2.875rem;
+    padding: 0.65rem 0.875rem;
+  }
+  input,
+  select,
+  textarea {
+    display: block;
+    background: var(--surface);
+    border: 1px solid var(--input);
+    margin-top: 0.3rem;
+    font-size: 1rem;
+  }
+  input:is([type="checkbox"], [type="radio"]) {
+    min-height: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    display: inline-block;
+    vertical-align: middle;
+    margin: 0;
+  }
+  label:has(input:is([type="checkbox"], [type="radio"])) {
+    min-height: 2.75rem;
+    align-content: center;
+  }
+  label,
+  fieldset,
+  section,
+  form,
+  article,
+  details {
+    min-width: 0;
   }
   button {
-    @apply w-full cursor-pointer rounded-xl bg-orange-800 p-3 font-semibold text-white hover:bg-orange-900 disabled:opacity-60 dark:bg-orange-300 dark:text-stone-950 dark:hover:bg-orange-200;
+    cursor: pointer;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-weight: 600;
+    transition: background-color var(--motion) var(--ease-natural);
+  }
+  button:hover:enabled {
+    background: color-mix(in srgb, var(--primary), var(--foreground) 20%);
+  }
+  button:disabled {
+    cursor: not-allowed;
+    background: var(--border);
+    color: var(--muted-foreground);
+  }
+  a,
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--primary);
+    text-underline-offset: 4px;
   }
   a {
-    @apply font-semibold underline underline-offset-4;
+    text-decoration: underline;
+  }
+  summary {
+    padding-block: 0.6rem;
+    min-height: 44px;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-4 outline-orange-600;
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 3px;
   }
   [role="alert"] {
-    @apply my-2 block text-red-800 dark:text-red-300;
+    color: var(--destructive);
+    margin-block: 0.5rem;
+  }
+  small {
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
   }
 }
-.secondary {
-  @apply border border-current bg-transparent text-inherit hover:bg-orange-500/10;
+.secondary,
+.danger {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--primary);
+  padding-inline: 0.6rem;
 }
-.book {
-  @apply grid min-w-0 gap-4 border-y border-stone-300 py-5 dark:border-stone-700;
+.secondary:hover,
+.danger:hover,
+.shell > nav button:hover,
+.indicator:hover {
+  background: var(--secondary);
 }
-.book h2 {
-  @apply m-0 font-serif text-3xl;
+.danger,
+.secondary.remove {
+  color: var(--destructive);
+  border: 0;
 }
-.book h3 {
-  @apply mt-3 text-xl font-semibold;
+.surface,
+.entry,
+.book article,
+.today article,
+dialog {
+  background: var(--surface);
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
 }
-.book article {
-  @apply grid min-w-0 gap-3 rounded-2xl bg-orange-50 p-3 dark:bg-stone-800;
+main > svg,
+.brand svg,
+.empty svg {
+  color: var(--accent);
 }
-.book label {
-  min-width: 0;
+main > h1,
+.brand {
+  color: var(--primary);
 }
-.book select,
-.book textarea {
-  @apply mt-1 block w-full rounded-xl border border-stone-500 bg-white p-3 dark:bg-stone-900;
+.entry:not(:has(.shell)) h2 {
+  margin-bottom: 1rem;
 }
-.book .secondary {
-  @apply px-2;
+main:has(.shell) {
+  align-content: start;
 }
-main:has(.book) {
-  @apply content-start p-3 sm:p-6;
+main:has(.shell),
+.entry:has(.shell) {
+  display: block;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  border: none;
+  background: none;
+  box-shadow: none;
 }
-main:has(.book) > div {
-  @apply mt-4 max-w-2xl p-4 sm:p-7;
-}
-main:has(.book) > svg,
-main:has(.book) > p {
+main:has(.shell) > :not(.entry) {
   display: none;
 }
-main:has(.book) h1 {
-  @apply text-4xl;
+.shell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "brand account" "content content";
+  padding: env(safe-area-inset-top)
+    max(env(safe-area-inset-right), var(--gutter)) 0
+    max(env(safe-area-inset-left), var(--gutter));
+  align-items: center;
 }
-main:has(.book) section > h2:first-child {
-  @apply mb-1 text-xl;
+.brand {
+  grid-area: brand;
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  font: 600 1.65rem/1.1 var(--font-serif);
 }
-main:has(.planner) > div {
-  @apply max-w-4xl;
+.brand svg {
+  width: 2rem;
+  height: 2rem;
 }
-.planner select {
+.brand small {
+  display: none;
+  font: 400 0.81rem/1.8 var(--font-sans);
+}
+.shell > header {
+  grid-area: account;
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  justify-content: end;
+  padding-block: 0.8rem;
+}
+.avatar,
+.indicator,
+.shell > nav button {
+  display: flex;
+  gap: 0.25rem;
+  justify-content: center;
+  align-items: center;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.875rem;
+  padding: 0.35rem;
+}
+.avatar {
+  background: var(--secondary);
+  border-radius: 50%;
+  flex: none;
+  width: 46px;
+  font-size: 1rem;
+}
+.indicator {
+  width: auto;
+  text-align: right;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+}
+.indicator svg {
+  color: var(--success);
+}
+.indicator strong {
+  color: var(--warning);
+}
+.shell > nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 0.45rem max(0.4rem, env(safe-area-inset-right))
+    calc(0.45rem + env(safe-area-inset-bottom))
+    max(0.4rem, env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.shell > nav button {
+  flex-direction: column;
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+  padding-inline: 0;
+}
+.shell > nav [aria-current] {
+  background: var(--secondary);
+  color: var(--primary);
+  font-weight: 750;
+}
+.content {
+  grid-area: content;
+  width: 100%;
+  max-width: 70rem;
+  margin: auto;
+  padding-block: 1rem 2rem;
+  outline: none;
+}
+dialog {
+  margin: auto;
+  color: var(--foreground);
+  background: var(--surface-elevated);
+  padding: 1.35rem;
+  width: min(92%, 30rem);
+  max-height: 85dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+dialog::backdrop {
+  background: #101d1666;
+}
+.book,
+.today,
+.book article,
+.meals {
+  display: grid;
+  gap: 1rem;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
-
+.book:not(.planner),
+.book:has(.shopping),
+.book form {
+  max-width: 48rem;
+  width: 100%;
+  margin-inline: auto;
+}
+.book article {
+  padding: 1rem;
+  gap: 0.75rem;
+}
+.today h2 {
+  font-size: clamp(1.8rem, 5vw, 3.25rem);
+  letter-spacing: -0.035em;
+}
+.eyebrow,
+.meals h3 {
+  color: var(--accent);
+  font: 650 0.83rem/1.4 var(--font-sans);
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+}
+.context,
+.meals article > p,
+.empty p {
+  color: var(--muted-foreground);
+}
+.meals article,
+.today .empty {
+  padding: clamp(1rem, 2.5vw, 1.75rem);
+}
+.meals h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.meals summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.7rem;
+  align-items: center;
+  font: 600 clamp(1.25rem, 2vw, 1.55rem)/1.3 var(--font-serif);
+  text-decoration: none;
+  color: var(--foreground);
+}
+.meals summary:after {
+  content: "";
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border: solid var(--primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin-right: 0.25rem;
+}
+.meals details[open] summary:after {
+  transform: rotate(225deg);
+}
+.meals details[open] {
+  padding-bottom: 1rem;
+}
+.meals article > p {
+  font-size: 0.9rem;
+}
+.today .empty {
+  display: grid;
+  gap: 1rem;
+  background: var(--secondary);
+}
+.empty svg {
+  width: 3rem;
+  height: 3rem;
+}
+.empty h3 {
+  font-size: 1.6rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.actions button {
+  flex: 1 1 10rem;
+}
+@media (min-width: 42rem) {
+  .brand small {
+    display: block;
+  }
+  .actions button {
+    flex: none;
+    width: auto;
+    padding-inline: 1.35rem;
+  }
+  .today {
+    gap: 1.5rem;
+  }
+  .meals {
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+    align-items: start;
+  }
+}
+@media (width < 64rem) {
+  .shell {
+    max-height: calc(100dvh - var(--nav-height, var(--dock)));
+    overflow: auto;
+    scroll-padding-block: 3.5rem 1rem;
+  }
+}
+@media (min-width: 64rem) {
+  :root {
+    --dock: 2rem;
+  }
+  .shell {
+    display: block;
+    padding-left: calc(15rem + var(--gutter));
+  }
+  .shell > nav,
+  .brand {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: 15rem;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+  }
+  .shell > nav {
+    grid-template-columns: 1fr;
+    align-content: start;
+    padding: 9rem 1rem 1rem;
+    gap: 0.6rem;
+    overflow: auto;
+  }
+  .shell > nav button {
+    flex-direction: row;
+    justify-content: start;
+    padding: 0.9rem 1.3rem;
+    gap: 1rem;
+    font-size: 1rem;
+  }
+  .brand {
+    z-index: 21;
+    bottom: auto;
+    padding: 2.5rem 1.5rem;
+    font-size: 2rem;
+  }
+  .shell > header {
+    padding-block: 1.4rem;
+  }
+}
+.profile-label {
+  display: none;
+}
+@media (min-width: 64rem) and (min-height: 34rem) {
+  .avatar {
+    position: fixed;
+    z-index: 21;
+    left: 1rem;
+    bottom: 1.5rem;
+    width: 13rem;
+    gap: 1rem;
+    justify-content: start;
+    padding-left: 1.6rem;
+    border-radius: var(--radius-control);
+  }
+  .profile-label {
+    display: inline;
+  }
+}
 .shopping {
   @apply grid gap-3 min-w-0;
   overflow-wrap: anywhere;

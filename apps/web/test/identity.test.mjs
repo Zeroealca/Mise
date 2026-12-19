@@ -163,6 +163,7 @@ test(
         assert.equal(await p.evaluate(() => window.privateDOM), false);
         assert.equal(pushes, 0);
         await p.getByText("Sincronizado", { exact: true }).waitFor();
+        await p.getByRole("button", { name: "Perfil y preferencias" }).click();
         await p.getByText("Cerrar sesión").click();
         await p.getByRole("heading", { name: "Iniciar sesión" }).waitFor();
         assert.equal(

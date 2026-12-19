@@ -235,6 +235,7 @@ test(
         .waitFor({ timeout: 15500 });
       checkpoint("Access timeout observed");
       hang = false;
+      await p.getByRole("button", { name: "Perfil y preferencias" }).click();
       await p.getByText("Sincronizar ahora").click();
       await p.getByText("Sincronizado", { exact: true }).waitFor();
       console.log("recovery after manual retry");
@@ -263,6 +264,7 @@ test(
             };
           }
         }, fault);
+        await p.getByRole("button", { name: "Perfil y preferencias" }).click();
         await p.getByText("Sincronizar ahora").click();
         await p.getByRole("alert").waitFor();
         await ctx.setOffline(true);
@@ -321,6 +323,7 @@ test(
       await p.goto(url);
       await p.getByText("Sincronizado", { exact: true }).waitFor();
       denied = 3;
+      await p.getByRole("button", { name: "Perfil y preferencias" }).click();
       await p.getByText("Sincronizar ahora").click();
       await p.getByText(/Acceso prohibido/).waitFor();
       await p.reload();
@@ -357,9 +360,15 @@ test(
         }, action);
         if (action === "logout") {
           await ctx.setOffline(true);
+          await p
+            .getByRole("button", { name: "Perfil y preferencias" })
+            .click();
           await p.getByText("Cerrar sesión").click();
         } else {
           denied = 1;
+          await p
+            .getByRole("button", { name: "Perfil y preferencias" })
+            .click();
           await p.getByText("Sincronizar ahora").click();
         }
         await p.getByRole("alert").waitFor();

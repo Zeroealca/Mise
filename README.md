@@ -1,6 +1,12 @@
 # Mise — Todo en su lugar
 
-[F5 cerrada técnicamente](docs/ROADMAP.md#cierre-técnico-de-f5). [F5.1 y F5.2 completadas y verificadas](docs/VERIFY-F5.2.md). F6 pendiente de autorización. Neon de desarrollo tiene las seis migraciones hasta compras aplicadas y verificadas. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación funcional del propietario sigue pendiente. Consulta el [estado del proyecto](docs/ROADMAP.md).
+[F5 cerrada técnicamente](docs/ROADMAP.md#cierre-técnico-de-f5). [F5.1 y F5.2 completadas y verificadas](docs/VERIFY-F5.2.md). [F6.1 en revisión local](docs/F6.1.md). Neon de desarrollo tiene las seis migraciones hasta compras aplicadas y verificadas. Para las pruebas automatizadas utiliza exclusivamente PostgreSQL local aislado. La aceptación funcional del propietario sigue pendiente. Consulta el [estado del proyecto](docs/ROADMAP.md).
+
+## La cocina de hoy
+
+Al entrar o recargar, **Hoy** presenta las comidas del día local. Si coinciden varios planes, elige uno. Abre el nombre del plato para leer sus ingredientes y preparación. **Compras** recupera el último intervalo consultado por plan durante la sesión. **Recetas** incluye el catálogo de ingredientes. El perfil permite cambiar el tema, sincronizar, revisar copias, importar o exportar JSON y cerrar sesión.
+
+Consulta el [sistema visual](docs/DESIGN-SYSTEM.md) y el [recorrido aislado con Chrome](docs/F6.1.md#revisión-local). Para revisar F6.1 usa la base de pruebas local. El arranque habitual de desarrollo puede conectar a Neon.
 
 ## Recetas incompletas e importación F4.2
 

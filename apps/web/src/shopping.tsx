@@ -132,22 +132,38 @@ function mergeManual(edit: ManualEdit, row: Row | undefined) {
   return { next, conflict };
 }
 type Report = (dirty: boolean) => void;
+export type RangeChoice = {
+  mode: string;
+  day: string;
+  until: string;
+  week: number;
+};
 export default function Shopping({
+  dirty,
+  ranges,
   report,
   db,
   p,
   id,
 }: {
+  dirty: boolean;
+  ranges: Map<string, RangeChoice>;
   db: LocalStore;
   p: Plan;
   id: string;
   report: Report;
 }) {
   const last = p.entries.at(-1)!.date;
-  const [mode, choose] = useState("Plan completo"),
-    [day, pick] = useState(p.start),
-    [until, finish] = useState(last),
-    [week, move] = useState(0);
+  const canSwitch = () =>
+    !dirty || confirm("¿Descartar los cambios sin guardar de esta lista?");
+  const remembered = ranges.get(id);
+  const [mode, choose] = useState(remembered?.mode ?? "Plan completo"),
+    [day, pick] = useState(remembered?.day ?? p.start),
+    [until, finish] = useState(remembered?.until ?? last),
+    [week, move] = useState(remembered?.week ?? 0);
+  useEffect(() => {
+    ranges.set(id, { mode, day, until, week });
+  }, [ranges, id, mode, day, until, week]);
   const start =
     mode === "Plan completo"
       ? p.start
@@ -194,13 +210,16 @@ export default function Shopping({
       alive = false;
     };
   }, [key]);
-  const ranges = new Map(saved?.map(({ data: r }) => [r.listId, r]));
+  const savedRanges = new Map(saved?.map(({ data: r }) => [r.listId, r]));
   return (
     <div className="shopping">
       <h3>Lista de compras</h3>
       <label>
         Alcance
-        <select value={mode} onChange={(e) => choose(e.target.value)}>
+        <select
+          value={mode}
+          onChange={(e) => canSwitch() && choose(e.target.value)}
+        >
           {["Plan completo", "Semana", "Día", "Intervalo"].map((v) => (
             <option key={v}>{v}</option>
           ))}
@@ -209,7 +228,10 @@ export default function Shopping({
       {mode === "Semana" ? (
         <label>
           Semana del plan
-          <select value={week} onChange={(e) => move(Number(e.target.value))}>
+          <select
+            value={week}
+            onChange={(e) => canSwitch() && move(Number(e.target.value))}
+          >
             {Array.from({ length: p.weeks }, (_, i) => (
               <option value={i} key={i}>
                 {i + 1} · {calendar(p.start, i * 7)}
@@ -226,7 +248,7 @@ export default function Shopping({
               min={p.start}
               max={last}
               value={day}
-              onChange={(e) => pick(e.target.value)}
+              onChange={(e) => canSwitch() && pick(e.target.value)}
             />
           </label>
         )
@@ -239,18 +261,18 @@ export default function Shopping({
             min={day}
             max={last}
             value={until}
-            onChange={(e) => finish(e.target.value)}
+            onChange={(e) => canSwitch() && finish(e.target.value)}
           />
         </label>
       )}
-      {ranges.size > 0 && (
+      {savedRanges.size > 0 && (
         <label>
           Listas con cambios
           <select
             value=""
             onChange={(e) => {
-              const r = ranges.get(e.target.value);
-              if (r) {
+              const r = savedRanges.get(e.target.value);
+              if (r && canSwitch()) {
                 pick(r.start);
                 finish(r.end);
                 choose("Intervalo");
@@ -258,7 +280,7 @@ export default function Shopping({
             }}
           >
             <option value="">Abrir intervalo…</option>
-            {[...ranges.values()].map((r) => (
+            {[...savedRanges.values()].map((r) => (
               <option key={r.listId} value={r.listId}>
                 {r.start} – {r.end}
               </option>
@@ -536,7 +558,7 @@ function Checklist({
         {count} de {active.length} comprados
       </p>
       <progress
-        className="w-full accent-orange-800"
+        className="w-full "
         aria-label="Progreso de compras"
         max={active.length || 1}
         value={count}

@@ -22,6 +22,7 @@ test(
     await p.route("**/api/workspaces/access", (r) =>
       r.fulfill({ status, body: "{}" }),
     );
+    await p.getByRole("button", { name: "Perfil y preferencias" }).click();
     await click(p, "Sincronizar ahora");
     await see(p, "Servidor temporalmente no disponible");
     await p.getByText("Producto adicional", { exact: true }).click();
@@ -105,7 +106,12 @@ test(
     });
     const refresh = () => p.evaluate(() => dispatchEvent(new Event("focus")));
     await refresh();
+    await p
+      .getByText("Otra cocina", { exact: true })
+      .waitFor({ state: "attached" });
+    await click(p, "Perfil y preferencias");
     await see(p, "Otra cocina");
+    await p.keyboard.press("Escape");
     await see(p, "Sincronizado");
     await assertClean(p);
     assert.equal(await p.locator("input[name=note]").count(), 0);
@@ -120,7 +126,12 @@ test(
       }),
     ]);
     await refresh();
+    await p
+      .getByText(workspace.name, { exact: true })
+      .waitFor({ state: "attached" });
+    await click(p, "Perfil y preferencias");
     await see(p, workspace.name);
+    await p.keyboard.press("Escape");
     await openList(p);
     await documentReady(p);
     await p.evaluate(() => dispatchEvent(new Event("afterprint")));
@@ -152,6 +163,7 @@ test(
     const events = await p.evaluate(() => window.printEvents);
     console.log("Native Chrome print events", events);
     assert.deepEqual(events[0], ["beforeprint", true]);
+    await p.getByRole("button", { name: "Perfil y preferencias" }).click();
     await click(p, "Cerrar sesión");
     await p.getByRole("heading", { name: "Iniciar sesión" }).waitFor();
     await assertClean(p);

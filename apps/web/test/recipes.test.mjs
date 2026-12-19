@@ -15,6 +15,7 @@ test(
       page.getByText(name, { exact: true }).first().waitFor();
     const field = (label, page = p) => page.getByLabel(label, { exact: true });
     await p.goto(url);
+    await p.getByRole("button", { name: "Recetas", exact: true }).click();
     await text("Sincronizado");
     await p.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -44,11 +45,13 @@ test(
     await text(/2\/3 Tazas/);
     await text("Pendientes: 2");
     await p.reload();
+    await p.getByRole("button", { name: "Recetas", exact: true }).click();
     await text("Pan casero");
     await p.close();
     p = await c.newPage();
     p.on("dialog", (d) => d.accept());
     await p.goto(url);
+    await p.getByRole("button", { name: "Recetas", exact: true }).click();
     await field("Buscar por nombre o ingrediente").fill("HARINA");
     await text("Pan casero");
     await p.getByRole("combobox", { name: "Categoría" }).selectOption("LUNCH");
@@ -58,6 +61,7 @@ test(
     await p.route("**/api/**", (route) => route.fulfill({ status: 503 }));
     await c.setOffline(false);
     await p.reload();
+    await p.getByRole("button", { name: "Recetas", exact: true }).click();
     await text("Servidor temporalmente no disponible");
     await p.getByText("Pan casero").click();
     await button("Editar");
@@ -98,7 +102,7 @@ test(
       .getByText("Eliminar")
       .click();
     await p.getByText("Sal fina", { exact: true }).waitFor({ state: "hidden" });
-    await button("Recetas");
+    await button("Recetario");
 
     await p.getByText("Pan integral").click();
     const b = await browser.newContext();
@@ -106,6 +110,7 @@ test(
     await login(b, credentials, false);
     const other = await b.newPage();
     await other.goto(url);
+    await other.getByRole("button", { name: "Recetas", exact: true }).click();
     await text("Pan integral", other);
     await other.getByText("Pan integral").click();
     await button("Editar", other);
@@ -147,6 +152,7 @@ test(
     await button("Eliminar");
     await text("Pendientes: 1");
     await p.reload();
+    await p.getByRole("button", { name: "Recetas", exact: true }).click();
     await text("Pendientes: 1");
     assert.equal(await p.getByText("Pan recuperado").count(), 0);
     await login(c, {
@@ -156,15 +162,18 @@ test(
     });
     await c.setOffline(false);
     await p.reload();
+    await p.getByRole("button", { name: "Recetas", exact: true }).click();
     await text("Hola, Luz");
     await text("Pendientes: 0");
     await button("Ingredientes");
     assert.equal(await p.getByText("Harina").count(), 0);
     await login(c, credentials, false);
     await p.reload();
+    await p.getByRole("button", { name: "Recetas", exact: true }).click();
     await text("Hola, Eva");
     await text("Sincronizado");
     await other.reload();
+    await other.getByRole("button", { name: "Recetas", exact: true }).click();
     await text(
       "Aún no hay recetas. Crea la primera con los ingredientes que tengas a mano.",
       other,
@@ -183,6 +192,7 @@ test(
     const see = (name) => p.getByText(name, { exact: true }).first().waitFor();
     const input = (name) => p.getByLabel(name, { exact: true });
     await p.goto(url);
+    await p.getByRole("button", { name: "Recetas", exact: true }).click();
     await see("Sincronizado");
     await p.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -220,6 +230,7 @@ test(
     await click("Ajustar plan");
     await input("Personas").fill("6");
     const dialog = p.waitForEvent("dialog");
+    await p.getByRole("button", { name: "Perfil y preferencias" }).click();
     const logout = click("Cerrar sesión");
     const warning = await dialog;
     assert.match(warning.message(), /sin guardar/);
@@ -281,6 +292,7 @@ test(
     p = await b.newPage();
     p.setDefaultTimeout(6500);
     await p.goto(url);
+    await p.getByRole("button", { name: "Recetas", exact: true }).click();
     await see("Pan de ayer");
     await p.getByText("Pan de ayer", { exact: true }).click();
     await click("Editar");
@@ -293,7 +305,7 @@ test(
     await click("Vacaciones");
     await p.locator("summary").first().click();
     await see("Tostar");
-    await click("Volver al recetario y a ingredientes");
+    await click("Recetas");
     await p.getByText("Pan nuevo", { exact: true }).click();
     p.on("dialog", (d) => d.accept());
     await click("Eliminar");

@@ -13,6 +13,7 @@ test(
     const field = (name) => p.getByLabel(name, { exact: true });
     const see = (name) => p.getByText(name, { exact: true }).first().waitFor();
     await p.goto(url);
+    await p.getByRole("button", { name: "Recetas", exact: true }).click();
     await see("Sincronizado");
     await p.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -24,6 +25,7 @@ test(
     await click("Guardar receta");
     await see(/Borrador · Información pendiente de ingredientes, preparación/);
     await p.reload();
+    await p.getByRole("button", { name: "Recetas", exact: true }).click();
     await p.getByText("Plato de prueba", { exact: true }).click();
     await click("Editar");
     await field("Buscar o crear ingrediente").fill("Cebolla");
@@ -43,6 +45,7 @@ test(
     const q = await other.newPage();
     q.setDefaultTimeout(7500);
     await q.goto(url);
+    await q.getByRole("button", { name: "Recetas", exact: true }).click();
     await q.getByText("Plato de prueba", { exact: true }).click();
     await q.getByText(/Cantidad pendiente/).waitFor();
     await q.getByRole("button", { name: "Editar", exact: true }).click();
@@ -93,6 +96,7 @@ test(
     assert.equal(result.pending, 1);
     const p = await c.newPage();
     await p.goto(url);
+    await p.getByRole("button", { name: "Recetas", exact: true }).click();
     await p.getByText("Ficha de ensayo", { exact: true }).click();
     await p.getByText("Sal o pimienta", { exact: true }).waitFor();
     await p.getByRole("button", { name: "Editar", exact: true }).click();

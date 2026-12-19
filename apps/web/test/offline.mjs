@@ -148,7 +148,10 @@ test(
     );
     unavailable = true;
     await context.setOffline(false);
-    if (manualReconnect) await page.getByText("Sincronizar ahora").click();
+    if (manualReconnect) {
+      await page.getByRole("button", { name: "Perfil y preferencias" }).click();
+      await page.getByText("Sincronizar ahora").click();
+    }
     await shown("Servidor temporalmente no disponible");
     assert.equal(
       pushes,
@@ -176,6 +179,7 @@ test(
       await d.accept();
     });
     await context.setOffline(true);
+    await page.getByRole("button", { name: "Perfil y preferencias" }).click();
     await page.getByText("Cerrar sesión").click();
     await page.getByText(/Acceso local bloqueado/).waitFor();
     await page.reload();
@@ -209,6 +213,7 @@ test(
     // already redirect to sign-in while the manual action is still disabled.
     await shown("Cambios pendientes");
     active = false;
+    await page.getByRole("button", { name: "Perfil y preferencias" }).click();
     await page.getByText("Sincronizar ahora").click();
     await page.locator("h2").getByText("Iniciar sesión").waitFor();
     assert.equal(await page.getByText("Hola, Ana").count(), 0);

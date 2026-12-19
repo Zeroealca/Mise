@@ -55,6 +55,7 @@ test(
       await click(q, "Registrar compra");
       assert.equal((await (await response).json())[0].status, "applied");
       await see(q, "Sincronizado");
+      await p.getByRole("button", { name: "Perfil y preferencias" }).click();
       await click(p, "Sincronizar ahora");
       await p
         .getByText(new RegExp("Comprado " + value + " g"))
@@ -180,6 +181,7 @@ test(
       },
     });
     assert.equal((await restore.json())[0].status, "applied");
+    await p.getByRole("button", { name: "Perfil y preferencias" }).click();
     await click(p, "Sincronizar ahora");
     await p.getByText("Opciones de Aceite", { exact: true }).click();
     assert.equal(await field(p, "Total comprado ml").inputValue(), "25");

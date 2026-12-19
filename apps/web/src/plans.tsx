@@ -1,3 +1,5 @@
+import { Icon, type Visit } from "./shell";
+import type { RangeChoice } from "./shopping";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { LocalStore, liveQuery, type EditContext } from "@mise/sync";
 import {
@@ -109,8 +111,22 @@ function settings({ name, start, weeks, meals, people, rule }: Config) {
 }
 export default function Planner({
   db,
+  visit,
+  go,
+  preferred,
+  prefer,
+  lastList,
+  rememberList,
+  ranges,
   report,
 }: {
+  visit: Visit;
+  go: (v: Visit) => void;
+  preferred: string;
+  prefer: (id: string) => void;
+  lastList: string;
+  rememberList: (id: string) => void;
+  ranges: Map<string, RangeChoice>;
   db: LocalStore;
   report: (dirty: boolean) => void;
 }) {
@@ -118,33 +134,53 @@ export default function Planner({
     pool: [],
     plans: [],
   });
-  const [shopping, shop] = useState(false);
-  const [selected, select] = useState("");
+  const today = useToday();
+  const [loaded, ready] = useState(false);
+  const shopping = visit.page === "Compras";
+  const [selected, select] = useState(visit.id ?? "");
   const [week, move] = useState(0);
-  const [editor, edit] = useState<Editor>();
+  const [editor, edit] = useState<Editor | undefined>(() =>
+    visit.create
+      ? { context: db.create("plan"), values: defaults() }
+      : undefined,
+  );
   const [dirty, mark] = useState(false);
   const [message, tell] = useState("");
   const [busy, setBusy] = useState(false);
   const writable = db.account.workspace.role === "OWNER";
   useEffect(() => {
     const sub = liveQuery(() => read(db)).subscribe({
-      next: view,
+      next: (data) => {
+        view(data);
+        ready(true);
+      },
       error: (e) => tell(explain(e)),
     });
     return () => sub.unsubscribe();
   }, [db]);
   useEffect(() => {
     report(dirty);
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    if (dirty) window.addEventListener("beforeunload", warn);
-    return () => {
-      report(false);
-      window.removeEventListener("beforeunload", warn);
-    };
+    return () => report(false);
   }, [dirty, report]);
   const item = plans.find((r) => r.id === selected);
+  const current = plans.filter(({ p }) =>
+    p.entries.some((e) => e.date === today),
+  );
+  const active =
+    current.length === 1 ? current[0] : current.find((r) => r.id === preferred);
+  // Keep an open interval stable across midnight and live updates.
+  const choice = selected
+    ? item
+    : (plans.find((r) => r.id === lastList) ??
+      active ??
+      (plans.length === 1 ? plans[0] : undefined));
+  useEffect(() => {
+    if (shopping && choice) {
+      select(choice.id);
+      rememberList(choice.id);
+    }
+  }, [shopping, choice, rememberList]);
   function open(id: string) {
-    shop(false);
     select(id);
     move(0);
     edit(undefined);
@@ -323,6 +359,143 @@ export default function Planner({
       </section>
     );
   }
+  if (!loaded) return <p role="status">{message || "Preparando tu cocina…"}</p>;
+  const createButton = writable && (
+    <button onClick={() => go({ page: "Planes", create: true })}>
+      Crear un plan
+    </button>
+  );
+  if (visit.page === "Hoy") {
+    const future = plans
+      .filter((r) => r.p.start > today)
+      .sort((a, b) => a.p.start.localeCompare(b.p.start))[0];
+    return (
+      <section className="today">
+        <p className="eyebrow">
+          {new Date(today + "T12:00").toLocaleDateString("es", {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+          })}
+        </p>
+        <h2>¿Qué comemos hoy?</h2>
+        {current.length > 1 && (
+          <label>
+            Menú de hoy
+            <select
+              value={active?.id ?? ""}
+              onChange={(e) => {
+                prefer(e.target.value);
+                rememberList(e.target.value);
+              }}
+            >
+              <option value="">Elige un plan</option>
+              {current.map(({ p, id }, i) => (
+                <option key={id} value={id}>
+                  {i + 1}. {p.name} · {p.people} pers. · {interval(p)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {active ? (
+          <Today item={active} today={today} go={go} />
+        ) : !current.length ? (
+          <article className="empty">
+            <Icon name="bowl" />
+            <h3>Todavía no tienes un menú para hoy</h3>
+            {future && (
+              <p>
+                Próximo plan · {future.p.name}, desde el{" "}
+                {dateLabel(future.p.start)}
+              </p>
+            )}
+            <p>
+              {pool.length
+                ? "Elige tus comidas y comprueba cuántas recetas necesitas al crear el plan."
+                : "Para empezar, completa una receta con ingredientes, cantidades y preparación."}
+            </p>
+            <div className="actions">
+              {createButton}
+              <button
+                className="secondary"
+                onClick={() => go({ page: "Recetas" })}
+              >
+                Ver mis recetas
+              </button>
+              {!!plans.length && (
+                <button
+                  className="secondary"
+                  onClick={() => go({ page: "Planes" })}
+                >
+                  Mis planes
+                </button>
+              )}
+            </div>
+          </article>
+        ) : (
+          <p>Hay varios planes para hoy. Elige cuál quieres consultar.</p>
+        )}
+      </section>
+    );
+  }
+  if (shopping) {
+    return (
+      <section className="book planner">
+        <h2>Compras</h2>
+        {selected && !item && (
+          <p role="alert">Este plan ya no está disponible.</p>
+        )}
+        {!plans.length ? (
+          <>
+            <p>Crea un plan para preparar tu lista.</p>
+            {createButton}
+          </>
+        ) : (
+          <label>
+            Plan de compras
+            <select
+              value={choice?.id ?? ""}
+              onChange={(e) => {
+                if (!dirty || confirm("¿Descartar los cambios sin guardar?"))
+                  select(e.target.value);
+              }}
+            >
+              <option value="" disabled>
+                Elige un plan
+              </option>
+              {plans.map(({ p, id }, i) => (
+                <option key={id} value={id}>
+                  {i + 1}. {p.name} · {interval(p)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {choice && (
+          <>
+            <button
+              className="secondary"
+              onClick={() => go({ page: "Planes", id: choice.id })}
+            >
+              Volver al plan
+            </button>
+            <Suspense fallback="Preparando lista…">
+              <Shopping
+                key={choice.id}
+                dirty={dirty}
+                ranges={ranges}
+                report={mark}
+                db={db}
+                p={choice.p}
+                id={choice.id}
+              />
+            </Suspense>
+          </>
+        )}
+      </section>
+    );
+  }
   if (!item)
     return (
       <section className="book">
@@ -354,7 +527,11 @@ export default function Planner({
               Actualizado el {new Date(r.time).toLocaleString("es")}
             </small>
             {writable && (
-              <button className="secondary" onClick={() => remove(r)}>
+              <button
+                className="secondary remove"
+                aria-description={r.p.name}
+                onClick={() => remove(r)}
+              >
                 Eliminar plan
               </button>
             )}
@@ -363,24 +540,6 @@ export default function Planner({
       </section>
     );
   const { p, context } = item;
-  if (shopping)
-    return (
-      <section className="book planner">
-        <button
-          className="secondary"
-          onClick={() => {
-            if (!dirty || confirm("¿Descartar los cambios sin guardar?"))
-              shop(false);
-          }}
-        >
-          Volver al plan
-        </button>
-        <h2>{p.name}</h2>
-        <Suspense fallback="Preparando lista…">
-          <Shopping report={mark} db={db} p={p} id={selected} />
-        </Suspense>
-      </section>
-    );
   const count = p.meals.length,
     offset = week * 7 * count;
   const source = (i: number) => p.snapshots[p.entries[i]!.snapshot]!;
@@ -427,7 +586,9 @@ export default function Planner({
         Mis planes
       </button>
       <h2>{p.name}</h2>
-      <button onClick={() => shop(true)}>Lista de compras y PDF</button>
+      <button onClick={() => go({ page: "Compras", id: selected })}>
+        Lista de compras y PDF
+      </button>
       <p>
         {interval(p)} · {item.status}
       </p>
@@ -483,7 +644,7 @@ export default function Planner({
         </button>
       )}
       {message && (
-        <div className="sticky top-2 z-10 rounded-xl bg-white p-2 dark:bg-stone-900">
+        <div className="sticky top-2 z-10 rounded-xl surface p-2">
           {feedback}
           <button className="secondary" onClick={() => tell("")}>
             Cerrar aviso
@@ -502,41 +663,21 @@ export default function Planner({
                   s = source(i);
                 const options = alternatives(p, i, pool);
                 return (
-                  <div
-                    className="grid min-w-0 gap-2 border-t border-stone-400 pt-3"
-                    key={e.id}
-                  >
+                  <div className="grid min-w-0 gap-2 border-t pt-3" key={e.id}>
                     <strong>
                       {categories[e.meal]} · {e.locked ? "Bloqueado" : "Libre"}
                     </strong>
-                    <details>
-                      <summary className="cursor-pointer font-semibold underline">
-                        {s.name}
-                      </summary>
-                      <p>
-                        {s.categories.map((c) => categories[c]).join(" · ")} ·
-                        Base para {s.portions}
-                      </p>
-                      <ul className="my-3">
-                        {s.ingredients.map((line, k) => (
-                          <li key={line.id}>
-                            {s.names[k]} ·{" "}
-                            {scale(line.quantity, s.portions, p.people)}{" "}
-                            {line.quantity && units[line.unit]} {line.note}
-                          </li>
-                        ))}
-                      </ul>
-                      <ol className="list-inside list-decimal">
-                        {s.steps.map((step) => (
-                          <li key={step.id}>{step.instruction}</li>
-                        ))}
-                      </ol>
-                    </details>
+                    <Dish s={s} people={p.people} />
                     <small>{calories([s.calories])}</small>
                     {writable && (
                       <>
                         <div className="flex gap-2">
                           <button
+                            aria-description={[
+                              s.name,
+                              categories[e.meal],
+                              dateLabel(e.date),
+                            ].join(" · ")}
                             className="secondary"
                             disabled={busy}
                             onClick={() =>
@@ -552,6 +693,11 @@ export default function Planner({
                           </button>
                           {!e.locked && (
                             <button
+                              aria-description={[
+                                s.name,
+                                categories[e.meal],
+                                dateLabel(e.date),
+                              ].join(" · ")}
                               className="secondary"
                               disabled={busy}
                               onClick={() =>
@@ -618,10 +764,119 @@ export default function Planner({
         })}
       </div>
       {writable && (
-        <button className="secondary" onClick={() => remove(item)}>
+        <button className="secondary remove" onClick={() => remove(item)}>
           Eliminar plan
         </button>
       )}
     </section>
+  );
+}
+
+function Dish({ s, people }: { s: Snapshot; people: number }) {
+  return (
+    <details>
+      <summary className="cursor-pointer font-semibold underline">
+        {s.name}
+      </summary>
+      <p>
+        {s.categories.map((c) => categories[c]).join(" · ")} · Base para{" "}
+        {s.portions}
+      </p>
+      <ul className="my-3">
+        {s.ingredients.map((line, k) => (
+          <li key={line.id}>
+            {s.names[k]} · {scale(line.quantity, s.portions, people)}{" "}
+            {line.quantity && units[line.unit]} {line.note}
+          </li>
+        ))}
+      </ul>
+      <ol className="list-inside list-decimal">
+        {s.steps.map((step) => (
+          <li key={step.id}>{step.instruction}</li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+function useToday() {
+  const [day, set] = useState(() => defaults().start);
+  useEffect(() => {
+    let timer: number;
+    function refresh() {
+      window.clearTimeout(timer);
+      set(defaults().start);
+      const now = new Date();
+      timer = window.setTimeout(
+        refresh,
+        new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate() + 1,
+        ).getTime() - now.getTime(),
+      );
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+  return day;
+}
+
+function Today({
+  item: { p, id },
+  today,
+  go,
+}: {
+  item: Item;
+  today: string;
+  go: (v: Visit) => void;
+}) {
+  return (
+    <>
+      <p className="context">
+        {p.name} · {p.people} {p.people === 1 ? "persona" : "personas"}
+      </p>
+      <div className="meals">
+        {meals.map((meal) => {
+          const entry = p.entries.find(
+            (e) => e.date === today && e.meal === meal,
+          );
+          if (!entry) return null;
+          const s = p.snapshots[entry.snapshot]!;
+          return (
+            <article key={entry.id}>
+              <h3>
+                <Icon name={meal} />
+                {categories[meal]}
+              </h3>
+              <Dish s={s} people={p.people} />
+              <p>
+                {p.people} {p.people === 1 ? "porción" : "porciones"}
+                {s.calories != null &&
+                  " · ≈ " + s.calories + " kcal por persona"}
+              </p>
+            </article>
+          );
+        })}
+      </div>
+      <div className="actions">
+        <button onClick={() => go({ page: "Planes", id })}>
+          Ver planificación
+        </button>
+        <button
+          className="secondary"
+          onClick={() => go({ page: "Compras", id })}
+        >
+          Lista de compras
+        </button>
+      </div>
+    </>
   );
 }

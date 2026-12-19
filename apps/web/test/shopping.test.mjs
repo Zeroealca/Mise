@@ -13,6 +13,7 @@ test(
     const see = (name) => p.getByText(name, { exact: true }).first().waitFor();
     const input = (name) => p.getByLabel(name, { exact: true });
     await p.goto(url);
+    await p.getByRole("button", { name: "Recetas", exact: true }).click();
     await see("Sincronizado");
     await p.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -95,6 +96,7 @@ test(
     await see("0 de 0 comprados");
     await click("Volver a incluir");
     await see("0 de 1 comprados");
+    await p.getByRole("button", { name: "Perfil y preferencias" }).click();
     await click("Respaldo JSON");
     const download = p.waitForEvent("download");
     await click("Exportar JSON");

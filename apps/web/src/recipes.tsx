@@ -151,13 +151,21 @@ export default function Cookbook({
       setError(explain(e));
     }
   }
-  const actions = (id: string) =>
+  const actions = (id: string, name: string) =>
     writable && (
       <div className="flex gap-2">
-        <button className="secondary" onClick={() => open(id)}>
+        <button
+          aria-description={name}
+          className="secondary"
+          onClick={() => open(id)}
+        >
           Editar
         </button>
-        <button className="secondary" onClick={() => open(id, true)}>
+        <button
+          aria-description={name}
+          className="secondary remove"
+          onClick={() => open(id, true)}
+        >
           Eliminar
         </button>
       </div>
@@ -183,8 +191,8 @@ export default function Cookbook({
     );
   return (
     <section className="book">
-      <nav className="flex gap-2">
-        {["Recetas", "Ingredientes"].map((title, i) => (
+      <nav aria-label="Recetario y catálogo" className="flex gap-2">
+        {["Recetario", "Ingredientes"].map((title, i) => (
           <button
             key={title}
             aria-pressed={catalog === !!i}
@@ -206,7 +214,7 @@ export default function Cookbook({
             recipe={current}
             names={available}
           />
-          {actions(current.id)}
+          {actions(current.id, current.name)}
           <button className="secondary" onClick={() => setDetail("")}>
             Volver al recetario
           </button>
@@ -255,7 +263,7 @@ export default function Cookbook({
                         recetas.
                       </p>
                     )}
-                    {actions(id)}
+                    {actions(id, name)}
                   </article>
                 ))}
             </>

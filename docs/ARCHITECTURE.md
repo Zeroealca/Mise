@@ -218,3 +218,11 @@ El total comprado conserva su revisión en Checklist. El formulario manual se vu
 ## Esquema de desarrollo tras F5
 
 Neon tiene las seis migraciones hasta 20261218120000_shopping. El cliente y la API deben reconocer shopping antes de sincronizar. Se mantienen el protocolo 2, el formato 1 y Dexie v4. [Comprobación de restauración, migración y compatibilidad](VERIFY-F5.2.md).
+
+## F6.1 · Navegación y autorización
+
+React Router conserva el acceso público y la raíz autenticada. Dentro de esa raíz, SyncPanel monta AppShell, mantiene el motor y coordina la vista activa. Los cuatro destinos son vistas internas. No se añaden rutas públicas, historial por pantalla ni datos de plan en URL. La recarga vuelve a Hoy. El cambio voluntario de módulo consulta el indicador de edición antes de desmontar. El perfil abre un diálogo sin desmontar la pantalla. Denegación y revocación mantienen la prioridad del bloqueo de F2.
+
+La clave de cuenta y espacio del panel limita la selección de Hoy, la última lista y el mapa de intervalos en memoria. Se conservan exclusivamente durante ese montaje. Compras valida el plan contra la vista local y sigue calculando la identidad a partir del plan y de las fechas inclusivas. Un cambio de día no redirige la lista abierta. El único ajuste visual persistente es mise-theme, común al navegador, sin identificadores. El arranque lo lee antes de pintar y vuelve al sistema si falta. Workbox incluye los dos WOFF2 del build.
+
+Hoy utiliza la consulta reactiva del planificador sobre remote, drafts y outbox. Solo considera planes visibles con entradas de la fecha civil local. Se recalcula al llegar la siguiente medianoche local, al volver al foco, al restaurar la página o cambiar su visibilidad. No hay sondeo. La consulta de una ficha usa el snapshot del plan con su escala exacta. Se conservan Dexie v4, protocolo 2, formato 1, permisos, sesiones y autorización de impresión.

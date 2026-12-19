@@ -1,3 +1,5 @@
+import { AppShell, type Visit } from "./shell";
+import type { RangeChoice } from "./shopping";
 import { recipeErrors, explain } from "./recipe-errors";
 import { lazy, Suspense, useEffect, useState, useRef } from "react";
 import {
@@ -78,8 +80,27 @@ export function SyncPanel({
   const [db] = useState(() => new LocalStore(account));
   const [state, setState] = useState<State>("busy");
   const [backup, toggle] = useState(false);
-  const [planning, setPlanning] = useState(false);
+  const [visit, setVisit] = useState<Visit>({ page: "Hoy" });
+  const [preferred, prefer] = useState("");
+  const [lastList, rememberList] = useState("");
+  const ranges = useRef(new Map<string, RangeChoice>());
+  function go(next: Visit) {
+    if (visit.page === next.page && !next.id && !next.create) return;
+    if (dirty && !confirm("¿Descartar los cambios sin guardar?")) return;
+    setVisit(next);
+    window.scrollTo(0, 0);
+    document.querySelector(".shell")?.scrollTo(0, 0);
+    document
+      .querySelector<HTMLElement>(".content")
+      ?.focus({ preventScroll: true });
+  }
   const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   const [warning, setWarning] = useState("");
   const [pending, setPending] = useState<number | null>(null);
   const [copyCount, setCopyCount] = useState(0);
@@ -294,155 +315,189 @@ export function SyncPanel({
     };
   }, [db, stop, account]);
   return (
-    <div className="grid gap-3">
-      <div role="status">
-        <strong>
-          {state === "ready" && pending ? "Cambios pendientes" : labels[state]}
-        </strong>
-        <p>Pendientes: {pending ?? "…"}</p>
-      </div>
-      <Suspense fallback={<p>Cargando recetario…</p>}>
-        <button
-          className="secondary"
-          onClick={() => {
-            if (!dirty || confirm("¿Descartar los cambios sin guardar?"))
-              setPlanning(!planning);
-          }}
-        >
-          {planning ? "Volver al recetario y a ingredientes" : "Planes"}
-        </button>
-        {planning ? (
-          <Planner db={db} report={setDirty} />
-        ) : (
-          <Cookbook db={db} report={setDirty} />
-        )}
-        <button
-          className="secondary"
-          aria-expanded={backup}
-          onClick={() => toggle(!backup)}
-        >
-          Respaldo JSON
-        </button>
-        {backup && <BackupPanel db={db} pending={pending} />}
-      </Suspense>
-      {warning && <p role="alert">{warning}</p>}
-      {copyCount > 0 && <RecoveryArchive db={db} count={copyCount} />}
-      {issues.length > 0 && <h3>Conflictos pendientes o cambios rechazados</h3>}
-      {issues.map((i) => (
-        <section key={i.id} className="grid gap-2">
-          <strong>
-            {i.status === "conflict"
-              ? "Conflicto"
-              : i.status === "incompatible"
-                ? "Operación incompatible. Conserva los datos del navegador hasta disponer de una versión compatible."
-                : "Rechazado"}
-          </strong>
-          {i.entity === "plan" ? (
-            (
-              [
-                ["Local", i.local],
-                ["Servidor", i.remote],
-              ] as const
-            ).map(([label, value]) => (
-              <details key={label}>
-                <summary>
-                  {label} · {value.split("\n")[0]}
-                </summary>
-                <p className="whitespace-pre-wrap">{value}</p>
-              </details>
-            ))
-          ) : (
-            <>
-              <p className="whitespace-pre-wrap">Local: {i.local}</p>
-              <p className="whitespace-pre-wrap">Servidor: {i.remote}</p>
-            </>
+    <AppShell
+      name={account.user.name}
+      workspace={account.workspace.name}
+      page={visit.page}
+      go={go}
+      pending={pending}
+      status={
+        state === "ready" && pending ? "Cambios pendientes" : labels[state]
+      }
+      actions={
+        <>
+          <button
+            className="secondary"
+            disabled={state === "busy"}
+            onClick={(e) => {
+              e.currentTarget.closest("dialog")?.close();
+              setWarning("");
+              retry.current();
+            }}
+          >
+            Sincronizar ahora
+          </button>
+          <Suspense fallback="Abriendo respaldo…">
+            <button
+              className="secondary"
+              aria-expanded={backup}
+              onClick={() => toggle(!backup)}
+            >
+              Respaldo JSON
+            </button>
+            {backup && <BackupPanel db={db} pending={pending} />}
+          </Suspense>
+          {(issues.length > 0 || copyCount > 0) && (
+            <button
+              className="secondary"
+              onClick={(e) => {
+                e.currentTarget.closest("dialog")?.close();
+                document.getElementById("recovery")?.focus();
+              }}
+            >
+              Revisar cambios y recuperación
+            </button>
           )}
-          {i.reason && (
-            <p>{reasons[i.reason] ?? "Revisa los datos de la operación."}</p>
-          )}
-          {i.status === "rejected" && !i.remoteVersion && i.hasPayload && (
-            <p>
-              {i.entity === "shopping"
-                ? "Revisa el plan y sus ingredientes antes de reintentar."
-                : i.entity === "plan"
-                  ? "Revisa las dependencias y usa «Conservar mi edición» para reintentar el plan."
-                  : i.entity === "recipe"
-                    ? "Edita la receta en el recetario y guarda las correcciones. Después elige «Conservar mi edición» para volver a enviarla."
-                    : "Corrige el nombre en Ingredientes o reemplaza el ingrediente en las recetas vinculadas antes de descartar el alta."}
-            </p>
-          )}
-          {i.status !== "incompatible" &&
-            (["local", i.remoteVersion ? "remote" : "discard"] as const)
-              .filter(
-                (choice) =>
-                  choice !== "local" ||
-                  i.hasPayload ||
-                  (!i.deleted && i.remoteVersion > 0),
-              )
-              .map((choice) => (
-                <button
-                  key={choice}
-                  onClick={() => {
-                    if (
-                      allowed(account) &&
-                      confirm(
-                        choice === "discard"
-                          ? "¿Descartar «" +
-                              i.local.split("\n")[0] +
-                              "»? Se eliminarán la única copia local activa y todos sus cambios pendientes. No existe una versión en el servidor. Quedará una copia de recuperación sin enviar." +
-                              (i.entity === "ingredient"
-                                ? " Las recetas vinculadas conservarán sus líneas y necesitarán un reemplazo."
-                                : "")
-                          : "¿Resolver todas las ediciones pendientes de este elemento?",
-                      )
-                    )
-                      void db
-                        .resolve(
-                          i.id,
-                          choice === "local" && i.deleted ? "restore" : choice,
-                          i,
-                        )
-                        .then(() => retry.current())
-                        .catch((e) =>
-                          setWarning(
-                            e instanceof StaleResolution
-                              ? "El elemento cambió. Revisa ambas versiones otra vez."
-                              : explain(e),
-                          ),
-                        );
-                  }}
-                >
-                  {choice === "local"
-                    ? i.deleted
-                      ? "Restaurar explícitamente"
-                      : "Conservar mi edición"
-                    : choice === "discard"
-                      ? i.entity === "shopping"
-                        ? "Descartar producto local"
-                        : i.entity === "plan"
-                          ? "Descartar plan local"
-                          : i.entity === "recipe"
-                            ? "Descartar receta local"
-                            : "Descartar ingrediente local"
-                      : i.deleted
-                        ? "Aceptar eliminación remota"
-                        : "Aceptar versión del servidor"}
-                </button>
-              ))}
-        </section>
-      ))}
-      <button
-        className="secondary"
-        disabled={state === "busy"}
-        onClick={() => {
-          setWarning("");
-          retry.current();
-        }}
+          <button
+            className="danger"
+            onClick={(e) => {
+              e.currentTarget.closest("dialog")?.close();
+              void logout(db, pending, dirty);
+            }}
+          >
+            Cerrar sesión
+          </button>
+        </>
+      }
+    >
+      <Suspense
+        fallback={<p role="status">Preparando {visit.page.toLowerCase()}…</p>}
       >
-        Sincronizar ahora
-      </button>
-      <button onClick={() => logout(db, pending, dirty)}>Cerrar sesión</button>
-    </div>
+        {visit.page === "Recetas" ? (
+          <Cookbook db={db} report={setDirty} />
+        ) : (
+          <Planner
+            key={[visit.page, visit.id, visit.create].join("-")}
+            db={db}
+            report={setDirty}
+            {...{ visit, go, preferred, prefer, lastList, rememberList }}
+            ranges={ranges.current}
+          />
+        )}
+      </Suspense>
+      <div id="recovery" tabIndex={-1} className="grid gap-3">
+        {warning && <p role="alert">{warning}</p>}
+        {copyCount > 0 && <RecoveryArchive db={db} count={copyCount} />}
+        {issues.length > 0 && (
+          <h3>Conflictos pendientes o cambios rechazados</h3>
+        )}
+        {issues.map((i) => (
+          <section key={i.id} className="grid gap-2">
+            <strong>
+              {i.status === "conflict"
+                ? "Conflicto"
+                : i.status === "incompatible"
+                  ? "Operación incompatible. Conserva los datos del navegador hasta disponer de una versión compatible."
+                  : "Rechazado"}
+            </strong>
+            {i.entity === "plan" ? (
+              (
+                [
+                  ["Local", i.local],
+                  ["Servidor", i.remote],
+                ] as const
+              ).map(([label, value]) => (
+                <details key={label}>
+                  <summary>
+                    {label} · {value.split("\n")[0]}
+                  </summary>
+                  <p className="whitespace-pre-wrap">{value}</p>
+                </details>
+              ))
+            ) : (
+              <>
+                <p className="whitespace-pre-wrap">Local: {i.local}</p>
+                <p className="whitespace-pre-wrap">Servidor: {i.remote}</p>
+              </>
+            )}
+            {i.reason && (
+              <p>{reasons[i.reason] ?? "Revisa los datos de la operación."}</p>
+            )}
+            {i.status === "rejected" && !i.remoteVersion && i.hasPayload && (
+              <p>
+                {i.entity === "shopping"
+                  ? "Revisa el plan y sus ingredientes antes de reintentar."
+                  : i.entity === "plan"
+                    ? "Revisa las dependencias y usa «Conservar mi edición» para reintentar el plan."
+                    : i.entity === "recipe"
+                      ? "Edita la receta en el recetario y guarda las correcciones. Después elige «Conservar mi edición» para volver a enviarla."
+                      : "Corrige el nombre en Ingredientes o reemplaza el ingrediente en las recetas vinculadas antes de descartar el alta."}
+              </p>
+            )}
+            {i.status !== "incompatible" &&
+              (["local", i.remoteVersion ? "remote" : "discard"] as const)
+                .filter(
+                  (choice) =>
+                    choice !== "local" ||
+                    i.hasPayload ||
+                    (!i.deleted && i.remoteVersion > 0),
+                )
+                .map((choice) => (
+                  <button
+                    key={choice}
+                    onClick={() => {
+                      if (
+                        allowed(account) &&
+                        confirm(
+                          choice === "discard"
+                            ? "¿Descartar «" +
+                                i.local.split("\n")[0] +
+                                "»? Se eliminarán la única copia local activa y todos sus cambios pendientes. No existe una versión en el servidor. Quedará una copia de recuperación sin enviar." +
+                                (i.entity === "ingredient"
+                                  ? " Las recetas vinculadas conservarán sus líneas y necesitarán un reemplazo."
+                                  : "")
+                            : "¿Resolver todas las ediciones pendientes de este elemento?",
+                        )
+                      )
+                        void db
+                          .resolve(
+                            i.id,
+                            choice === "local" && i.deleted
+                              ? "restore"
+                              : choice,
+                            i,
+                          )
+                          .then(() => retry.current())
+                          .catch((e) =>
+                            setWarning(
+                              e instanceof StaleResolution
+                                ? "El elemento cambió. Revisa ambas versiones otra vez."
+                                : explain(e),
+                            ),
+                          );
+                    }}
+                  >
+                    {choice === "local"
+                      ? i.deleted
+                        ? "Restaurar explícitamente"
+                        : "Conservar mi edición"
+                      : choice === "discard"
+                        ? i.entity === "shopping"
+                          ? "Descartar producto local"
+                          : i.entity === "plan"
+                            ? "Descartar plan local"
+                            : i.entity === "recipe"
+                              ? "Descartar receta local"
+                              : "Descartar ingrediente local"
+                        : i.deleted
+                          ? "Aceptar eliminación remota"
+                          : "Aceptar versión del servidor"}
+                  </button>
+                ))}
+          </section>
+        ))}
+      </div>
+    </AppShell>
   );
 }
 

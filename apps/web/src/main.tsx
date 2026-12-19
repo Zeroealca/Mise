@@ -241,9 +241,6 @@ function Account() {
   if (state.kind === "active")
     return (
       <section>
-        <h2>Hola, {state.user.name}</h2>
-        <p>Tu espacio personal</p>
-        <strong className="mb-6 block text-xl">{state.workspace.name}</strong>
         <AuthorizationLifetime.Provider value={lifetime}>
           <SyncPanel
             key={scope(state)}
@@ -298,10 +295,10 @@ function Account() {
 
 function Welcome() {
   return (
-    <main className="grid min-h-dvh content-center justify-items-center bg-orange-50 p-6 text-center text-stone-900 dark:bg-stone-950 dark:text-orange-50">
+    <main className="grid min-h-dvh content-center justify-items-center  p-6 text-center ">
       <svg
         aria-hidden="true"
-        className="mx-auto mb-5 size-16 text-orange-700 dark:text-orange-400"
+        className="mx-auto mb-5 size-16 "
         viewBox="0 0 64 64"
         fill="none"
         stroke="currentColor"
@@ -313,7 +310,7 @@ function Welcome() {
       </svg>
       <h1 className="font-serif text-6xl tracking-tight">Mise</h1>
       <p className="mt-3 text-lg">Todo en su lugar</p>
-      <div className="mt-7 w-full max-w-sm rounded-3xl bg-white p-6 text-left shadow-sm dark:bg-stone-900 wrap-anywhere">
+      <div className="mt-7 w-full max-w-sm rounded-3xl p-6 text-left entry wrap-anywhere">
         <Account />
       </div>
     </main>

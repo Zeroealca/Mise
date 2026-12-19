@@ -241,3 +241,22 @@ Se mantienen las aceptaciones manuales anteriores y la de F5 pendientes. Sin mig
 **F5 cerrada técnicamente. F5.1 y F5.2 completadas y verificadas.** [Dictamen y evidencia](VERIFY-F5.2.md). F5-01, F5-02 y F5-05 resueltos. Pasaron 91 pruebas generales y 2 offline, el ensayo de restauración y la [CI de implementación](https://github.com/Zeroealca/Mise/actions/runs/50537449441). En Neon se aplicó solo la sexta migración, con las quince tablas anteriores conservadas y sin drift. Mantener el respaldo privado hasta completar la aceptación.
 
 F5-03 y F5-04 quedan como observaciones no bloqueantes. Se conservan pendientes todos los criterios manuales de F2, F3, F4, F4.2 y F5, incluidos Android, iOS, Safari y diálogos gráficos. [Recorrido consolidado](VERIFY-F5.1.md#decisión-y-aceptación-pendiente). F6 pendiente de autorización.
+
+## F6.0 · Inspección visual local
+
+[Diagnóstico y alcance](F6.0-UX-REVIEW.md). Chrome 159, IndexedDB y PostgreSQL 17.12 aislado con datos sintéticos. 64 vistas y estados numerados, 369 capturas de interfaz y siete páginas de impresión fuera de Git. F5-04 reproducida y F5-03 revisada documentalmente. Sin rediseño. Pendientes revisión visual del propietario, dispositivos físicos y aceptaciones anteriores. F6.1 sin iniciar.
+
+## F6 · Secuencia propuesta tras la revisión del propietario
+
+La entrada de F6.0 anterior registra el estado al terminar la inspección. El propietario revisó los informes y autorizó únicamente la implementación local de F6.1. Se mantienen los criterios pendientes de F2 a F5, las observaciones F5-03 y F5-04 y los requisitos originales de F6.
+
+- F6.0 · [Auditoría visual](F6.0-UX-REVIEW.md) completada y revisada.
+- F6.1 · [Sistema de diseño](DESIGN-SYSTEM.md), navegación y [Hoy](F6.1.md). Implementación local del 19 de diciembre de 2026 pendiente de revisión independiente y aceptación visual. Build de producción con 688,25 KiB de precache. Pasaron instalación congelada, formato, lint, tipos, 92/92 generales, 2/2 offline en Chrome, build, auditoría y git diff --check. Evidencia privada de 152 capturas y cuatro PDF en ~/.mise-reviews/f6.1/.
+- F6.2 · Recetario e ingredientes.
+- F6.3 · Planificación.
+- F6.4 · Compras y PDF.
+- F6.5 · Perfil, sincronización y recuperación. Revisar también respaldo y contexto de conflictos.
+- F6.6 · Auditoría integral y aceptación. Incluir accesibilidad, seguridad, modo oscuro, responsive, dispositivos físicos, PWA, actualización y recorridos con cortes de red.
+- F6.7 · Preparación y despliegue. Conservar las validaciones pendientes de Vercel, Render, Neon, proxy, cookies y OAuth. Requiere autorización expresa antes de desplegar.
+
+F6.2 y siguientes sin iniciar. La evidencia técnica de F6.1 no sustituye la aceptación del propietario.

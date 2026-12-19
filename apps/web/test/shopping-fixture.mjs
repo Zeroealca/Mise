@@ -24,6 +24,7 @@ async function setup(t, port) {
   const { url, c } = env;
   const p = await c.newPage();
   await p.goto(url);
+  await p.getByRole("button", { name: "Recetas", exact: true }).click();
   await see(p, "Sincronizado");
   await p.evaluate(async () => {
     await navigator.serviceWorker.ready;
