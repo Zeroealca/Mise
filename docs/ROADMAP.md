@@ -7,7 +7,7 @@ Cada fase requiere revisión antes de iniciar la siguiente. F0 aprobada por el u
 - [x] F4: [cierre técnico](#cierre-técnico-de-f4) con aceptación manual pendiente. Generador con semilla opcional para pruebas, restricciones, detección de inviabilidad, snapshots, calendario, edición y regeneración atómica. Probar bloqueos, reglas globales y fechas locales sin desfases UTC.
 - [ ] F5: compras derivadas, checks, manuales, PDF local y respaldo JSON. Probar cambios de cantidades, unidades incompatibles, kcal desconocidas, PDF offline y restauración validada.
 - [ ] F6: UX responsive, accesibilidad, tema, instalación y actualizaciones PWA, E2E con red interrumpida, seguridad, documentación de deploy. Verificar Vercel/Render/Neon y OAuth con credenciales aportadas por usuario; no desplegar sin autorización.
-- [ ] V2 (fuera de alcance): favoritos ponderados, invitaciones y espacios compartidos.
+- [ ] V2 restante fuera de alcance. Las invitaciones y cocinas compartidas pasan al diseño de F8.
 
 ## Criterios de aceptación manual de F3
 
@@ -283,3 +283,18 @@ Se prioriza preparar el despliegue personal. F6.2–F6.5 se aplazan hasta despu�
 - [x] [Diagnóstico y regresión local](F7.1.2.md) sobre 8174aa4. El compilador de Vercel 6.6.4 añadía path. Con gateway real y Nest autenticado se reprodujo el 400 y se verificó 200 al unificar la captura en __misePath. Sin cambios al protocolo ni al backend.
 - [x] Node 26.5.0, pnpm 11.21.0, PostgreSQL 17 temporal con tablas creadas desde Prisma y provisión sintética, Google simulado y Chrome 159. Pasaron pnpm format:check, pnpm lint, pnpm typecheck, build incluido en pnpm test (99/99), pnpm test:offline (2/2) y git diff --check. Sin migraciones ni acceso a Neon.
 - [ ] Tras desplegar solo Vercel, confirmar con Google autorizado bootstrap y pull en perfil nuevo y sincronización del perfil habitual. Sin despliegue en esta intervención.
+
+## F8.0 · Diseño de cocinas compartidas
+
+- [x] El propietario confirma que la sincronización de F7.1.2 funciona en producción. Esta confirmación general no documenta por separado los recorridos de perfil nuevo y habitual del apartado anterior.
+- [x] [Revisión de arquitectura y diseño técnico](F8.0.md) sobre `23402479806055df5f47c7772fd97211c25aa8e6`. Inspección estática y documentación. Sin pruebas funcionales, cambios de código, acceso a Neon ni despliegue.
+
+## F8.0.1 · Una cocina activa por usuario
+
+- [x] [Revisión del diseño](F8.0.1.md) sobre `23402479806055df5f47c7772fd97211c25aa8e6`. Sustituye el alcance funcional de [F8.0](F8.0.md) donde difieran. Se comparte la cocina existente, sin selector, creación adicional ni copia entre cocinas. Solo análisis documental, sin validación funcional ni acceso a Neon.
+- [ ] F8.1 · Cocina activa única, permisos y aislamiento. Pendiente de autorización.
+- [ ] F8.2 · Invitaciones y gestión de miembros.
+- [ ] F8.3 · Sincronización colaborativa.
+- [ ] F8.4 · Auditoría integral y preparación de despliegue. La publicación requiere autorización separada.
+
+Las validaciones técnicas futuras usarán PostgreSQL 17 local, aislado y desechable con datos sintéticos. F7.1.3 queda aplazada indefinidamente y F6.2–F6.6 hasta finalizar F8. La base Neon habitual es producción y queda excluida de pruebas y experimentos.
