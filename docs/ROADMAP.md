@@ -277,3 +277,9 @@ Se prioriza preparar el despliegue personal. F6.2–F6.5 se aplazan hasta despu�
 
 - [x] [Generación explícita de Prisma antes de TypeScript](F7.1.md#f711--cliente-prisma-antes-de-typescript). TS2307 reproducido sobre 87b7c91. Regeneración sin reinstalar, producción limpia y VERCEL=1 verificados sin URL de base. Desarrollo, formato, lint, tipos, 98/98 generales, 2/2 offline, build, audit y diff correctos.
 - [ ] Validar los [comandos de producción](DEPLOYMENT-PLAN.md) en los proveedores tras autorización. Sin despliegue ni inicio de F7.2.
+
+## F7.1.2 — Production sync bootstrap diagnosis and fix
+
+- [x] [Diagnóstico y regresión local](F7.1.2.md) sobre 8174aa4. El compilador de Vercel 6.6.4 añadía path. Con gateway real y Nest autenticado se reprodujo el 400 y se verificó 200 al unificar la captura en __misePath. Sin cambios al protocolo ni al backend.
+- [x] Node 26.5.0, pnpm 11.21.0, PostgreSQL 17 temporal con tablas creadas desde Prisma y provisión sintética, Google simulado y Chrome 159. Pasaron pnpm format:check, pnpm lint, pnpm typecheck, build incluido en pnpm test (99/99), pnpm test:offline (2/2) y git diff --check. Sin migraciones ni acceso a Neon.
+- [ ] Tras desplegar solo Vercel, confirmar con Google autorizado bootstrap y pull en perfil nuevo y sincronización del perfil habitual. Sin despliegue en esta intervención.

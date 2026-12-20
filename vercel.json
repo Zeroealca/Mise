@@ -6,8 +6,8 @@
   "rewrites": [
     { "source": "/api", "destination": "/api/gateway" },
     {
-      "source": "/api/:path*",
-      "destination": "/api/gateway?__misePath=:path*"
+      "source": "/api/:__misePath*",
+      "destination": "/api/gateway?__misePath=:__misePath*"
     },
     { "source": "/ingresar", "destination": "/index.html" },
     { "source": "/registro", "destination": "/index.html" }

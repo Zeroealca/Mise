@@ -1,4 +1,5 @@
 import "./setup.mjs";
+import vercel from "../../../vercel.json" with { type: "json" };
 import "reflect-metadata";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -254,6 +255,116 @@ test(
     assert.equal(
       (await call("workspaces/access", undefined, { cookie })).status,
       200,
+    );
+    await t.test(
+      "F7.1.2 production rewrite through gateway and authenticated Nest sync",
+      async (t) => {
+        const upstream = "https://test.onrender.com";
+        Object.assign(process.env, {
+          VERCEL_ENV: "production",
+          MISE_WEB_ORIGIN: origin,
+          MISE_API_ORIGIN: upstream,
+        });
+        const transport = globalThis.fetch;
+        t.mock.method(globalThis, "fetch", (url, options) => {
+          const target = new URL(url);
+          assert.equal(target.origin, upstream);
+          return transport(base + target.pathname + target.search, options);
+        });
+        // Pin the inputs and compiled destination from @vercel/routing-utils 6.6.4.
+        // A different capture name also becomes an implicit query parameter.
+        assert.deepEqual(vercel.rewrites[1], {
+          source: "/api/:__misePath*",
+          destination: "/api/gateway?__misePath=:__misePath*",
+        });
+        const compiled = "/api/gateway?__misePath=$1";
+        const clientHeaders = {
+          cookie,
+          "x-vercel-forwarded-for": "192.0.2.71",
+        };
+        const accessResponse = await proxy.fetch(
+          new Request(origin + compiled.replace("$1", "workspaces/access"), {
+            headers: clientHeaders,
+          }),
+        );
+        assert.equal(accessResponse.status, 200);
+        const access = await accessResponse.json();
+        const workspaceId = access.workspace.id;
+        const scope = "workspaceId=" + workspaceId;
+        const request = (route, query, body) => {
+          const dest = compiled.replace("$1", route);
+          return proxy.fetch(
+            new Request(origin + dest + (query ? "&" + query : ""), {
+              headers: {
+                ...clientHeaders,
+                "x-mise-sync": String(access.protocol),
+                "x-mise-context": access.context,
+                ...(body ? { origin, "content-type": "application/json" } : {}),
+              },
+              ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+            }),
+          );
+        };
+        const bootstrap = "sync/bootstrap";
+        const page = await request(bootstrap, scope);
+        assert.equal(page.status, 200);
+        const cursor = (await page.json()).nextCursor;
+        const pull = scope + "&cursor=" + encodeURIComponent(cursor);
+        assert.equal((await request("sync/pull", pull)).status, 200);
+        for (const query of [
+          "",
+          "workspaceId=bad",
+          scope + "&" + scope,
+          scope + "&extra=1",
+          scope + "&path=" + bootstrap,
+        ]) {
+          const result = await request(bootstrap, query);
+          assert.equal(result.status, 400);
+          assert.equal(
+            result.headers.get("cache-control"),
+            "private, no-store",
+          );
+          assert.match(
+            result.headers.get("content-type"),
+            /^application\/json/,
+          );
+          assert.equal(result.headers.get("referrer-policy"), "no-referrer");
+          assert.equal(result.headers.get("x-content-type-options"), "nosniff");
+          assert.equal((await result.json()).statusCode, 400);
+        }
+        for (const query of [
+          scope,
+          pull + "&cursor=x",
+          pull + "&path=sync/pull",
+          pull + "&limit=2&limit=2",
+        ])
+          assert.equal((await request("sync/pull", query)).status, 400);
+        const duplicate = await request(
+          bootstrap,
+          scope + "&__misePath=" + bootstrap,
+        );
+        assert.equal(duplicate.status, 400);
+        assert.equal(duplicate.headers.get("cache-control"), "no-store");
+        const body = {
+          workspaceId,
+          operations: [
+            {
+              operationId: randomUUID(),
+              aggregateId: randomUUID(),
+              entity: "ingredient",
+              format: 1,
+              baseVersion: 0,
+              type: "create",
+              payload: { name: "Sal", normalizedName: "sal" },
+            },
+          ],
+        };
+        for (const query of ["path=sync/push", ""]) {
+          const pushed = await request("sync/push", query, body);
+          assert.equal(pushed.status, 200);
+          assert.equal((await pushed.json())[0].status, "applied");
+        }
+      },
     );
     const owner = await db.user.findUniqueOrThrow({ where: { email } });
     assert.equal(await db.session.count({ where: { userId: owner.id } }), 1);
