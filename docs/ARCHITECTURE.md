@@ -251,7 +251,7 @@ Protocolo 3 usa X-Mise-Sync, X-Mise-Context y membershipId junto a workspaceId. 
 - **Plazos.** OWNER conserva expiresAt. MEMBER queda limitado por la sesión, grantExpiresAt y 24 h desde la validación. El vencimiento observado o un retroceso de reloj superior a un minuto respecto de la validación bloquean la generación hasta verificar de nuevo. Solo un acceso online aceptado puede renovar la concesión.
 - **Privacidad.** Ambas funciones pueden editar contenido e imprimir. El respaldo JSON administrativo exige OWNER. Las bases suspendidas permanecen en el perfil sin purga ni recuperación compartida. El dispositivo no es una frontera de seguridad frente a quien controla su almacenamiento.
 
-No hay invitaciones, administración de miembros, cambio voluntario de cocina, sondeo periódico ni compactación. La publicación y la retirada del contrato antiguo requieren decisión separada.
+F8.1B no incluía invitaciones, administración de miembros, cambio voluntario de cocina, sondeo periódico ni compactación. La publicación y la retirada del contrato antiguo requieren decisión separada.
 
 ## F8.1C · Revisión y continuidad de la autorización
 
@@ -283,3 +283,11 @@ La generación de acceso es independiente del controlador. Antes de montar Accou
 ## Cierre técnico local de F8.1 · V1
 
 **APROBADO CON OBSERVACIONES NO BLOQUEANTES**. [Verificación independiente](VERIFY-F8.1E.md) de V81D-01, V81D-02 y V81D-03 completada. Sin publicación ni despliegue. El [seguimiento de F8.4](ROADMAP.md) incluye VE-01 como requisito previo a producción y VE-02.
+
+## F8.2A · Administración local de la cocina activa
+
+[Contratos HTTP, pruebas y límites](F8.2A.md). Los comandos de administración son exclusivamente online en esta fase. Se mantienen el alta automática, el único resolvedor, el contexto de sesión y el protocolo 3. El ámbito observado incluye workspaceId y membershipId. El cliente no selecciona la cocina. La cuenta conserva su OWNER y como máximo una relación externa MEMBER. La retirada elimina solo esa relación. No hay traslado de contenido ni cambios del almacenamiento web.
+
+La octava migración añade workspace_invites y workspace_limits. La primera conserva el digest y la evidencia del consumo incluso tras la baja. La segunda guarda ventanas rodantes seudonimizadas de intentos y listados. Las emisiones se cuentan directamente en las invitaciones de la cocina con su bloqueo exclusivo. La autorización y el consumo se confirman juntos, mientras que el coste de validar un código se registra en una transacción previa independiente.
+
+La resolución transaccional admite incluir otra cocina identificada por el servidor en el conjunto de bloqueos ordenados. En una incorporación se bloquean la original y el destino antes de releer el alta y la invitación. El trigger bind_membership sigue siendo el único responsable de rotar OWNER y asignar el nuevo membershipId y minCursor. Si un cambio concurrente dejó el destino fuera de la primera lectura de bloqueos se devuelve 409 stale-membership. Se debe revalidar access antes de continuar. Las rutas administrativas responden 404 bajo la política de producción tras los controles de sesión y protocolo. F8.2B conserva la responsabilidad de proteger formularios, pendientes y transiciones entre pestañas.
