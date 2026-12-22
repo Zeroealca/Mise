@@ -16,6 +16,11 @@ export const fixtures = new Map([
 export class FixtureStore extends LocalStore {
   constructor(account) {
     super(account, fixtures);
+    // Browser grants are normally published by prepareOwner.
+    if (account.workspace.role === "OWNER" && account.workspace.membershipId)
+      this.on("populate", (tx) =>
+        tx.table("meta").put(account.workspace.membershipId, "owner"),
+      );
   }
   async note(text, id) {
     const context = id ? (await this.edit(id)).context : this.create("note");

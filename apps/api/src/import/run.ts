@@ -1,3 +1,5 @@
+import { retryTransaction, resolveActive } from "../workspaces/active.js";
+import { NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import {
   categories,
@@ -40,22 +42,18 @@ export async function runImport(
   const workspaceId = workspaceIdSchema.parse(id);
   const { recipes } = stagingSchema.parse(input);
   const sync = new SyncService(db);
-  return db.$transaction(
+  return retryTransaction(
+    db,
     async (tx) => {
-      if (apply)
-        await tx.$queryRaw`SELECT id FROM workspaces WHERE id=${workspaceId}::uuid FOR UPDATE`;
-      else await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      if (!apply) await tx.$executeRaw`SET TRANSACTION READ ONLY`;
       const { personalOwnerId: actor } = await tx.workspace.findUniqueOrThrow({
         where: { id: workspaceId },
         select: { personalOwnerId: true },
       });
-      if (
-        !actor ||
-        !(await tx.workspaceMember.findFirst({
-          where: { workspaceId, userId: actor, role: "OWNER" },
-        }))
-      )
-        throw Error("owner");
+      if (!actor) throw Error("owner");
+      const active = await resolveActive(tx, actor, apply ? true : "preview");
+      if (active.id !== workspaceId || active.role !== "OWNER")
+        throw new NotFoundException();
       const where = { workspaceId, deletedAt: null };
       const existing = await tx.recipe.findMany({
         where,
@@ -207,6 +205,7 @@ export async function runImport(
           actor,
           workspaceId,
           ops,
+          { membershipId: active.membershipId },
         );
         if (results.some((r) => r.status !== "applied"))
           throw Error("rollback");

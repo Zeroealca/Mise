@@ -2,7 +2,7 @@ import { shoppingSchema } from "./shopping.js";
 import { planSchema } from "./plans.js";
 import { ingredientSchema, recipeSchema } from "./recipes.js";
 import { z } from "zod";
-export const protocol = 2;
+
 const uuid = z.uuid().toLowerCase();
 const version = z.int().min(0).max(2147483647);
 const entity = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
@@ -13,7 +13,8 @@ export type Adapter = {
   canWrite: (role: "OWNER" | "MEMBER") => boolean;
 };
 export type Registry = ReadonlyMap<string, Adapter>;
-const canWrite: Adapter["canWrite"] = (role) => role === "OWNER";
+const canWrite: Adapter["canWrite"] = (role) =>
+  role === "OWNER" || role === "MEMBER";
 export const entities: Registry = new Map<string, Adapter>([
   ["ingredient", { schema: ingredientSchema, canWrite }],
   ["plan", { schema: planSchema, canWrite }],
@@ -97,9 +98,12 @@ export const resultSchema = z.strictObject({
   record: recordSchema.nullable(),
   reason: z.string().max(100).optional(),
 });
-export const pushSchema = z
-  .strictObject({
-    workspaceId: uuid,
+export const sharedScopeSchema = z.strictObject({
+  workspaceId: uuid,
+  membershipId: uuid,
+});
+export const sharedPushSchema = sharedScopeSchema
+  .extend({
     operations: z.array(wireOperation).min(1).max(20),
   })
   .refine(
@@ -110,9 +114,8 @@ export const pushSchema = z
         v.operations.length,
   );
 export const resultsSchema = z.array(resultSchema).min(1).max(20);
-export const scopeSchema = z.strictObject({ workspaceId: uuid });
 const cursor = z.string().min(1).max(128);
-export const pullSchema = scopeSchema.extend({
+export const sharedPullSchema = sharedScopeSchema.extend({
   cursor,
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
@@ -134,6 +137,7 @@ export const makeSyncDocs = (): Record<"push" | "page" | "results", object> => {
     push: z.toJSONSchema(
       z.object({
         workspaceId: uuid,
+        membershipId: uuid,
         operations: z
           .array(
             z.union([

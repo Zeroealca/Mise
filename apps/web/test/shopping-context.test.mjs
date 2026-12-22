@@ -85,25 +85,34 @@ test(
     await p.getByLabel("Nota opcional", { exact: true }).fill("Nota privada");
     await observe(p);
     await documentReady(p);
-    const { workspace, user } = await (
-      await c.request.get(url + "/api/workspaces/access")
+    const access = await (
+      await c.request.get(url + "/api/workspaces/access", {
+        headers: { "x-mise-sync": "3" },
+      })
     ).json();
+    const { workspace, user } = access;
     const db = new PrismaService();
     t.after(() => db.$disconnect());
-    // Switch the synthetic account's personal workspace in the isolated DB.
-    const next = await db.$transaction(async (tx) => {
-      await tx.workspace.update({
-        where: { id: workspace.id },
-        data: { personalOwnerId: null },
-      });
-      return tx.workspace.create({
-        data: {
-          personalOwnerId: user.id,
-          name: "Otra cocina",
-          members: { create: { userId: user.id, role: "OWNER" } },
-        },
-      });
+    // Keep the same session. A real external grant must block the legacy client.
+    const host = await db.user.create({
+      data: { email: crypto.randomUUID() + "@example.org", name: "Host" },
+      include: { personalWorkspace: true },
     });
+    const workspaceId = host.personalWorkspace.id;
+    await db.workspace.update({
+      where: { id: workspaceId },
+      data: { name: "Otra cocina" },
+    });
+    const member = await db.workspaceMember.create({
+      data: { workspaceId, userId: user.id, role: "MEMBER" },
+    });
+    const endpoint = url + "/api/workspaces/access";
+    assert.equal((await c.request.get(endpoint)).status(), 426);
+    const active = await (
+      await c.request.get(endpoint, { headers: { "x-mise-sync": "3" } })
+    ).json();
+    assert.equal(active.user.id, user.id);
+    assert.equal(active.workspace.membershipId, member.membershipId);
     const refresh = () => p.evaluate(() => dispatchEvent(new Event("focus")));
     await refresh();
     await p
@@ -111,20 +120,25 @@ test(
       .waitFor({ state: "attached" });
     await click(p, "Perfil y preferencias");
     await see(p, "Otra cocina");
+    assert.equal(await p.getByText("Respaldo JSON").count(), 0);
     await p.keyboard.press("Escape");
     await see(p, "Sincronizado");
     await assertClean(p);
     assert.equal(await p.locator("input[name=note]").count(), 0);
-    await db.$transaction([
-      db.workspace.update({
-        where: { id: next.id },
-        data: { personalOwnerId: null },
-      }),
-      db.workspace.update({
-        where: { id: workspace.id },
-        data: { personalOwnerId: user.id },
-      }),
-    ]);
+    await db.workspaceMember.delete({
+      where: { membershipId: member.membershipId },
+    });
+
+    const restored = (
+      await (
+        await c.request.get(endpoint, { headers: { "x-mise-sync": "3" } })
+      ).json()
+    ).workspace;
+    assert.notEqual(restored.membershipId, workspace.membershipId);
+    assert.deepEqual(restored, {
+      ...workspace,
+      membershipId: restored.membershipId,
+    });
     await refresh();
     await p
       .getByText(workspace.name, { exact: true })

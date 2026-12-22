@@ -1,19 +1,23 @@
-import { protocol } from "@mise/validation";
+import { retryTransaction, resolveActive } from "./active.js";
+import { ProtocolGuard } from "./protocol.js";
+import { sharedProtocol, sharedAccessSchema } from "@mise/validation";
 import {
   Controller,
   Get,
   Module,
   Injectable,
-  Param,
-  ParseUUIDPipe,
   Req,
   UseGuards,
   NotFoundException,
-  ForbiddenException,
 } from "@nestjs/common";
-import { ApiCookieAuth, ApiOkResponse } from "@nestjs/swagger";
+import {
+  ApiHeader,
+  ApiExcludeEndpoint,
+  ApiResponse,
+  ApiCookieAuth,
+  ApiOkResponse,
+} from "@nestjs/swagger";
 import { workspaceSchema } from "@mise/validation";
-import type { Workspace } from "@mise/types";
 import {
   AuthModule,
   SessionGuard,
@@ -21,92 +25,57 @@ import {
 } from "../auth/auth.module.js";
 import { PrismaModule, PrismaService } from "../database/prisma.module.js";
 
-const select = {
-  role: true,
-  workspace: { select: { id: true, name: true } },
-} as const;
-function summary(member: {
-  role: Workspace["role"];
-  workspace: Pick<Workspace, "id" | "name">;
-}) {
-  return workspaceSchema.parse({ ...member.workspace, role: member.role });
-}
 @Injectable()
 export class WorkspaceAccess {
   constructor(private readonly db: PrismaService) {}
-  async list(userId: string) {
-    return (
-      await this.db.workspaceMember.findMany({ where: { userId }, select })
-    ).map(summary);
-  }
-  async require(
-    userId: string,
-    target: "personal" | { id: string },
-    permission: "read" | "owner" = "read",
-  ) {
-    const member = await this.db.workspaceMember.findFirst({
-      where: {
-        userId,
-        ...(target === "personal"
-          ? { workspace: { personalOwnerId: userId } }
-          : { workspaceId: target.id }),
-      },
-      select,
-    });
-    if (!member) throw new NotFoundException();
-    if (permission === "owner" && member.role !== "OWNER")
-      throw new ForbiddenException();
-    return summary(member);
+  async current(req: AuthenticatedRequest) {
+    return retryTransaction(this.db, (tx) =>
+      resolveActive(tx, req.identity.id, false, req),
+    );
   }
 }
-const schema = {
-  type: "object",
-  properties: {
-    id: { type: "string", format: "uuid" },
-    name: { type: "string" },
-    role: { type: "string", enum: ["OWNER", "MEMBER"] },
-  },
-};
 @Controller("api/workspaces")
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, ProtocolGuard)
+@ApiHeader({ name: "X-Mise-Sync", required: true, description: "Protocolo 3" })
+@ApiResponse({ status: 426, description: "Actualización requerida" })
 @ApiCookieAuth()
 class WorkspacesController {
   constructor(private readonly access: WorkspaceAccess) {}
-  @Get()
-  @ApiOkResponse({ schema: { type: "array", items: schema } })
-  list(@Req() req: AuthenticatedRequest) {
-    return this.access.list(req.identity.id);
-  }
   @Get("access")
   @ApiOkResponse({
     description:
-      "Usuario, workspace personal vencimiento de sesión, protocol y context de concurrencia sin credenciales",
+      "Cocina activa y sesión. X-Mise-Sync 3 añade membershipId, hasOtherMembers y grantExpiresAt",
   })
   async accessInfo(@Req() req: AuthenticatedRequest) {
-    return {
+    const active = await this.access.current(req);
+    const common = {
       user: req.identity,
-      workspace: await this.access.require(
-        req.identity.id,
-        "personal",
-        "owner",
-      ),
       expiresAt: req.expiresAt,
-      protocol,
       context: req.context,
     };
+    const workspace = workspaceSchema.parse(active);
+
+    const grantExpiresAt =
+      active.role === "OWNER"
+        ? req.expiresAt
+        : new Date(
+            Math.min(Date.parse(req.expiresAt), Date.now() + 86400000),
+          ).toISOString();
+    return sharedAccessSchema.parse({
+      ...common,
+      workspace: {
+        ...workspace,
+        membershipId: active.membershipId,
+        hasOtherMembers: active.hasOtherMembers,
+      },
+      grantExpiresAt,
+      protocol: sharedProtocol,
+    });
   }
-  @Get("personal")
-  @ApiOkResponse({ schema })
-  personal(@Req() req: AuthenticatedRequest) {
-    return this.access.require(req.identity.id, "personal", "owner");
-  }
-  @Get(":id")
-  @ApiOkResponse({ schema })
-  one(
-    @Req() req: AuthenticatedRequest,
-    @Param("id", ParseUUIDPipe) id: string,
-  ) {
-    return this.access.require(req.identity.id, { id });
+  @Get(["", "personal", ":id"])
+  @ApiExcludeEndpoint()
+  retired() {
+    throw new NotFoundException();
   }
 }
 @Module({

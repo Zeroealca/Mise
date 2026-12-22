@@ -2,6 +2,8 @@ import { Dexie, liveQuery, type Table } from "dexie";
 import {
   ingredientSchema,
   recipeSchema,
+  planSchema,
+  shoppingSchema,
   canonical,
   operationSchema,
   entities,
@@ -42,18 +44,49 @@ type Draft = {
   payload: Operation["payload"];
   version: number;
 };
-export const scope = (a: Access) => a.user.id + ":" + a.workspace.id;
+// Follow only references carried by the operation. The queue itself also
+// includes waiting successors, rejected heads and their recorded results.
+function sources(op: Operation): string[] {
+  if (!op.payload) return [];
+  if (op.entity === "recipe")
+    return (
+      recipeSchema
+        .safeParse(op.payload)
+        .data?.ingredients.map((i) => i.ingredientId) ?? []
+    );
+  if (op.entity === "plan")
+    return (
+      planSchema
+        .safeParse(op.payload)
+        .data?.snapshots.flatMap((s) => [
+          s.recipeId,
+          ...s.ingredients.map((i) => i.ingredientId),
+        ]) ?? []
+    );
+  if (op.entity === "shopping") {
+    const row = shoppingSchema.safeParse(op.payload).data;
+    if (row)
+      return row.ingredientId ? [row.planId, row.ingredientId] : [row.planId];
+  }
+  return [];
+}
+const personalKey = (a: Access) => a.user.id + ":" + a.workspace.id;
+export const scope = (a: Access) =>
+  personalKey(a) + ":" + a.workspace.role + ":" + a.workspace.membershipId;
+export const deadline = (a: Access) =>
+  Math.min(Date.parse(a.expiresAt), Date.parse(a.grantExpiresAt));
 export function valid(a: Access | undefined): a is Access {
-  return !!a && Date.parse(a.expiresAt) > Date.now();
+  return !!a && deadline(a) > Date.now();
 }
 export class Grants extends Dexie {
   declare access: Table<Access, string>;
   constructor() {
     super("mise-access");
     this.version(1).stores({ access: "" });
-    this.version(2)
-      .stores({ access: "" })
-      .upgrade((tx) => tx.table("access").delete("active"));
+    this.version(2).stores({ access: "" });
+    // Keep closing and the previous record until the first online validation.
+    // Only protocol 3 grants with a committed generation may be mounted.
+    this.version(3).stores({ access: "" });
   }
 }
 export function storageMessage(e: unknown) {
@@ -81,8 +114,15 @@ export class LocalStore extends Dexie {
   constructor(
     readonly account: Access,
     readonly registry: Registry = entities,
+    private readonly authorized: () => boolean = () => true,
   ) {
-    super("mise:" + scope(account));
+    super(
+      "mise:" +
+        personalKey(account) +
+        (account.workspace.role === "MEMBER"
+          ? ":" + account.workspace.membershipId
+          : ""),
+    );
     this.version(1).stores({
       remote: "aggregateId",
       drafts: "aggregateId",
@@ -318,7 +358,85 @@ export class LocalStore extends Dexie {
       version: baseVersion + 1,
     });
     await this.outbox.add({ op, state: dependency ? "waiting" : "pending" });
+    this.assertActive();
     return op;
+  }
+  assertActive() {
+    if (!this.authorized())
+      throw new DOMException("Access changed", "AbortError");
+  }
+
+  // Same owner database, new authorization. Never change an operation to
+  // match the new server revision. Review gates the entire dependency graph.
+  private async currentReview() {
+    const account: Access & { generation?: string } = this.account;
+    const id = account.workspace.membershipId;
+    if (
+      account.workspace.role !== "OWNER" ||
+      (await this.meta.get("review")) !== id ||
+      (await this.meta.get("owner")) !== id
+    )
+      return null;
+    const queue = await this.outbox.toArray();
+    const dependencies = queue.map((e) => sources(e.op));
+    const ids = [
+      ...new Set([
+        ...queue.map((e) => e.op.aggregateId),
+        ...dependencies.flat(),
+      ]),
+    ];
+    const rows = await this.remote.bulkGet(ids);
+    const records = new Map(ids.map((key, index) => [key, rows[index]]));
+    // Keep this canonical value in memory only. No digest, network or
+    // non-IDB async work inside the transaction that releases the gate.
+    const revision = canonical({
+      scope: scope(account),
+      context: account.context,
+      generation: account.generation,
+      queue,
+      versions: ids.map((key) => [key, records.get(key)?.version ?? 0]),
+    });
+    const items = queue.map(({ op, state }, i) => {
+      const row = records.get(op.aggregateId);
+      const label = op.payload?.name ?? row?.payload?.name;
+      return {
+        entity: op.entity,
+        name: typeof label === "string" ? label : "",
+        state,
+        base: op.baseVersion,
+        remote: row?.version ?? 0,
+        dependencies: dependencies[i]!.length > 0 || state === "waiting",
+      };
+    });
+    return {
+      revision,
+      items,
+      count: items.length,
+      changed: items.filter(
+        (item) => item.state === "pending" && item.base !== item.remote,
+      ).length,
+    };
+  }
+  review() {
+    return this.transaction("r", this.meta, this.remote, this.outbox, () =>
+      this.currentReview(),
+    );
+  }
+  async resume(seen: { revision: string }) {
+    await this.transaction(
+      "rw",
+      this.meta,
+      this.remote,
+      this.outbox,
+      async () => {
+        this.assertActive();
+        const current = await this.currentReview();
+        if (!current || current.revision !== seen.revision)
+          throw new StaleResolution();
+        await this.meta.delete("review");
+        this.assertActive();
+      },
+    );
   }
   async write(
     context: EditContext,
@@ -326,6 +444,7 @@ export class LocalStore extends Dexie {
     payload: Payload | null,
   ) {
     const result = await this.transaction("rw", this.tables, async () => {
+      this.assertActive();
       if (context.scope !== scope(this.account))
         throw new Error("Invalid scope");
       const id = context.aggregateId;
@@ -369,6 +488,7 @@ export class LocalStore extends Dexie {
     corrected?: Payload,
   ) {
     return this.transaction("rw", this.tables, async () => {
+      this.assertActive();
       const entries = this.outbox.where("op.aggregateId").equals(id);
       const first = await entries.clone().first(),
         draft = await this.drafts.get(id),
@@ -422,6 +542,7 @@ export class LocalStore extends Dexie {
                 : "create",
           payload,
         );
+      this.assertActive();
     });
   }
   // Only an explicit choice with a registered adapter can replace legacy data.
@@ -434,6 +555,7 @@ export class LocalStore extends Dexie {
     remoteVersion: number,
   ) {
     return this.transaction("rw", this.tables, async () => {
+      this.assertActive();
       const queue = this.outbox.where("op.aggregateId").equals(id);
       const chain = await queue.clone().toArray(),
         draft = await this.drafts.get(id),
@@ -470,7 +592,7 @@ export class LocalStore extends Dexie {
   async batch() {
     return this.transaction("rw", this.outbox, async () => {
       const batch: Entry[] = [];
-      let size = 128;
+      let size = 192;
       for (const entry of await this.outbox
         .where("[state+seq]")
         .between(["pending", 0], ["pending", Infinity])
@@ -522,6 +644,7 @@ export class LocalStore extends Dexie {
       this.meta,
       this.drafts,
       async () => {
+        this.assertActive();
         signal?.throwIfAborted();
         if (
           reset ||
@@ -531,12 +654,14 @@ export class LocalStore extends Dexie {
         if (reset) await this.remote.clear();
         for (const row of page.records) await this.merge(row);
         await this.meta.put(page.nextCursor, "cursor");
+        this.assertActive();
         signal?.throwIfAborted();
       },
     );
   }
   acknowledge(batch: Entry[], results: SyncResult[], signal?: AbortSignal) {
     return this.transaction("rw", this.tables, async () => {
+      this.assertActive();
       signal?.throwIfAborted();
       if (results.length !== batch.length) throw new Error("Missing receipts");
       if (
@@ -575,6 +700,7 @@ export class LocalStore extends Dexie {
             await this.outbox.update(next.seq, { state: "pending" });
         } else await this.outbox.update(seq, { state: r.status, result: r });
       }
+      this.assertActive();
       signal?.throwIfAborted();
     });
   }

@@ -48,7 +48,9 @@ test(
       await guest.close();
     }
     const access = await (
-      await c.request.get(url + "/api/workspaces/access")
+      await c.request.get(url + "/api/workspaces/access", {
+        headers: { "x-mise-sync": "3" },
+      })
     ).json();
     const uuid = () => crypto.randomUUID();
     const create = (entity, payload) => ({
@@ -64,11 +66,15 @@ test(
       const r = await c.request.post(url + "/api/sync/push", {
         headers: {
           origin: url,
-          "x-mise-sync": "2",
+          "x-mise-sync": "3",
           "x-mise-context": access.context,
           ...(operations[0].entity === "plan" ? { "x-mise-plan": "1" } : {}),
         },
-        data: { operations, workspaceId: access.workspace.id },
+        data: {
+          operations,
+          membershipId: access.workspace.membershipId,
+          workspaceId: access.workspace.id,
+        },
       });
       assert.equal(r.status(), 200);
       for (const result of await r.json())

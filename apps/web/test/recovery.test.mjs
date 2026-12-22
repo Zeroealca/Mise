@@ -60,7 +60,11 @@ test(
         return data;
       };
       const access = async () =>
-        (await c.request.get(url + "/api/workspaces/access")).json();
+        (
+          await c.request.get(url + "/api/workspaces/access", {
+            headers: { "X-Mise-Sync": "3" },
+          })
+        ).json();
       const marker = async () =>
         (await c.cookies()).find((x) => x.name === "mise-continuity");
       const credentials = await signup("Ana"),

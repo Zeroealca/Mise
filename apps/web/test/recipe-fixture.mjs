@@ -3,21 +3,39 @@ import { chromium } from "playwright-core";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-export async function fixture(t, port) {
+export async function fixture(
+  t,
+  port,
+  assets = () => resolve("apps/web/dist"),
+  initialServer = createServer,
+  staticMiddleware,
+) {
   const url = "http://127.0.0.1:" + port;
   Object.assign(process.env, {
     BETTER_AUTH_URL: url,
     BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
   });
-  const app = await createServer();
-  app.use((req, res, next) =>
-    req.url.startsWith("/api/")
-      ? next()
-      : res.sendFile(req.url === "/" ? "index.html" : req.url.slice(1), {
-          root: resolve("apps/web/dist"),
-        }),
-  );
-  await app.listen(port, "127.0.0.1");
+  async function start(factory) {
+    const app = await factory();
+    if (staticMiddleware)
+      app.use((req, res, next) =>
+        req.url.startsWith("/api/") ? next() : staticMiddleware(req, res, next),
+      );
+    app.use((req, res, next) =>
+      req.url.startsWith("/api/")
+        ? next()
+        : res.sendFile(req.url === "/" ? "index.html" : req.url.slice(1), {
+            root: assets(),
+          }),
+    );
+    await app.listen(port, "127.0.0.1");
+    return app;
+  }
+  let app = await start(initialServer);
+  const cutover = async () => {
+    await app.close();
+    app = await start(createServer);
+  };
   const browser = await chromium.launch({ channel: "chrome" });
   t.after(async () => {
     await browser.close();
@@ -40,5 +58,5 @@ export async function fixture(t, port) {
     assert.ok(res.ok(), String(res.status()));
   }
   await login(c, credentials);
-  return { url, browser, c, credentials, login };
+  return { url, browser, c, credentials, login, cutover };
 }

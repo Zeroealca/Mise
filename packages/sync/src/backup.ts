@@ -21,7 +21,12 @@ export async function deriveId(key: string) {
 }
 const uuid = () => crypto.randomUUID();
 export const maxBackup = 10000000;
+function requireOwner(db: LocalStore) {
+  db.assertActive();
+  if (db.account.workspace.role !== "OWNER") throw new Error("Owner required");
+}
 export async function exportBackup(db: LocalStore) {
+  requireOwner(db);
   const rows = await db.visible();
   const collect = (entity: string) =>
     rows
@@ -54,6 +59,7 @@ export async function exportBackup(db: LocalStore) {
     archivedRecipes: [...recipes].filter((i) => !active.has(i)),
   });
   await parseBackup(text);
+  requireOwner(db);
   return text;
 }
 export async function parseBackup(text: string) {
@@ -72,6 +78,7 @@ export async function parseBackup(text: string) {
 }
 type Creation = { entity: string; id: string; data: Payload; archive: boolean };
 export async function preview(db: LocalStore, text: string) {
+  requireOwner(db);
   const b = await parseBackup(text);
   const ids = new Map<string, string>();
   function remap(id: string) {
@@ -158,6 +165,7 @@ export async function preview(db: LocalStore, text: string) {
       r,
     );
   }
+  requireOwner(db);
   return { rows, renamed, db };
 }
 export function commitImport(
@@ -166,6 +174,7 @@ export function commitImport(
 ) {
   const { db, rows } = batch;
   return db.transaction("rw", db.tables, async () => {
+    requireOwner(db);
     for (const { entity, id, data, archive } of rows) {
       if (!authorized() || (await db.read(id))) throw new RangeError();
       await db.write({ ...db.create(entity), aggregateId: id }, "create", data);

@@ -331,7 +331,9 @@ function Checklist({
   useLayoutEffect(() => {
     const cancel = () => printing.current?.abort();
     authorization?.addEventListener("abort", cancel);
+    window.addEventListener("pagehide", cancel);
     return () => {
+      window.removeEventListener("pagehide", cancel);
       authorization?.removeEventListener("abort", cancel);
       cancel();
     };
@@ -364,7 +366,7 @@ function Checklist({
       return result;
     });
   }
-  const writable = db.account.workspace.role === "OWNER";
+  const writable = allowed(db.account);
   const match = new Map(
     saved
       .filter((r) => r.data.ingredientId)

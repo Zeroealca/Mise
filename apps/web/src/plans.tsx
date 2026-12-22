@@ -147,7 +147,7 @@ export default function Planner({
   const [dirty, mark] = useState(false);
   const [message, tell] = useState("");
   const [busy, setBusy] = useState(false);
-  const writable = db.account.workspace.role === "OWNER";
+  const writable = allowed(db.account);
   useEffect(() => {
     const sub = liveQuery(() => read(db)).subscribe({
       next: (data) => {

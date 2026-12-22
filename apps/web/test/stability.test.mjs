@@ -56,9 +56,12 @@ test(
     const { SyncService } = await import("../../api/dist/sync/sync.service.js");
     const sync = app.get(SyncService);
     const a = await (
-      await c.request.get(url + "/api/workspaces/access")
+      await c.request.get(url + "/api/workspaces/access", {
+        headers: { "x-mise-sync": "3" },
+      })
     ).json();
-    const push = (ops) => sync.push(a.user.id, a.workspace.id, ops);
+    const push = (ops) =>
+      sync.push(a.user.id, a.workspace.id, ops, a.workspace);
     const uuid = () => crypto.randomUUID();
     const catalog = (names) =>
       names.map((name) => ({
@@ -228,9 +231,9 @@ test(
       await text("Sincronizado");
       assert.deepEqual(sent, [[retry.op], [retry.op]]);
       await p.unroute("**/api/sync/push");
-      const remote = (await sync.read(a.user.id, a.workspace.id)).records.find(
-        (r) => r.aggregateId === recipe.aggregateId,
-      );
+      const remote = (
+        await sync.read(a.user.id, a.workspace.id, undefined, a.workspace)
+      ).records.find((r) => r.aggregateId === recipe.aggregateId);
       assert.deepEqual(remote.payload, expected);
       assert.equal(remote.version, 1);
     });
@@ -309,7 +312,7 @@ test(
           .click();
         await text("Pendientes: 1", q);
         const applied = (
-          await sync.read(a.user.id, a.workspace.id)
+          await sync.read(a.user.id, a.workspace.id, undefined, a.workspace)
         ).records.find((r) => r.aggregateId === corrected.aggregateId);
         assert.deepEqual(applied.payload, expected);
         await button("Volver al recetario", q);
@@ -632,7 +635,11 @@ test(
         assert.ok((await signout).ok());
         await p.getByRole("heading", { name: "Iniciar sesión" }).waitFor();
         assert.equal(
-          (await c.request.get(url + "/api/workspaces/access")).status(),
+          (
+            await c.request.get(url + "/api/workspaces/access", {
+              headers: { "x-mise-sync": "3" },
+            })
+          ).status(),
           401,
         );
         await login(c, credentials, false);

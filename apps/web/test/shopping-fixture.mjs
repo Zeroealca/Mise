@@ -19,8 +19,8 @@ async function openList(p) {
   await p.getByText("Opciones de Pollo", { exact: true }).click();
   await amount(p).waitFor();
 }
-async function setup(t, port) {
-  const env = await fixture(t, port);
+async function setup(t, port, staticMiddleware) {
+  const env = await fixture(t, port, undefined, undefined, staticMiddleware);
   const { url, c } = env;
   const p = await c.newPage();
   await p.goto(url);

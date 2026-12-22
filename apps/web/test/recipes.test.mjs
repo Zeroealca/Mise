@@ -356,12 +356,14 @@ test(
     const other = await browser.newContext();
     await login(other, credentials, false);
     const access = await (
-      await other.request.get(url + "/api/workspaces/access")
+      await other.request.get(url + "/api/workspaces/access", {
+        headers: { "x-mise-sync": "3" },
+      })
     ).json();
     const workspaceId = access.workspace.id;
     const headers = {
       origin: url,
-      "x-mise-sync": "2",
+      "x-mise-sync": "3",
       "x-mise-context": access.context,
     };
     const uuid = () => crypto.randomUUID();
@@ -380,7 +382,11 @@ test(
           operations[0].entity === "plan"
             ? { ...headers, "x-mise-plan": "1" }
             : headers,
-        data: { workspaceId, operations },
+        data: {
+          workspaceId,
+          membershipId: access.workspace.membershipId,
+          operations,
+        },
       });
       assert.equal(res.status(), 200);
       for (const r of await res.json()) assert.equal(r.status, "applied");
@@ -510,7 +516,11 @@ test(
     const expected = replace(plan, 0, [sources[1]], Math.random);
     assert.deepEqual(sent[2].payload, expected);
     const bootstrap = await other.request.get(
-      url + "/api/sync/bootstrap?workspaceId=" + workspaceId,
+      url +
+        "/api/sync/bootstrap?workspaceId=" +
+        workspaceId +
+        "&membershipId=" +
+        access.workspace.membershipId,
       { headers },
     );
     const saved = (await bootstrap.json()).records.find(

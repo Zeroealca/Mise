@@ -1,3 +1,4 @@
+import { waiting, untilTrue } from "./observe.mjs";
 import { chromium, webkit, firefox } from "playwright-core";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -16,9 +17,16 @@ test(
       revision = 1;
     const account = {
       user: { id: crypto.randomUUID(), name: "Ana", email: "ana@example.org" },
-      workspace: { id: crypto.randomUUID(), name: "Casa", role: "OWNER" },
+      workspace: {
+        id: crypto.randomUUID(),
+        name: "Casa",
+        role: "OWNER",
+        membershipId: crypto.randomUUID(),
+        hasOtherMembers: false,
+      },
       context: crypto.randomUUID(),
-      protocol: 2,
+      protocol: 3,
+      grantExpiresAt: new Date(Date.now() + 600000).toISOString(),
       expiresAt: new Date(Date.now() + 600000).toISOString(),
     };
     const server = createServer(async (req, res) => {
@@ -70,7 +78,7 @@ test(
     const context = await browser.newContext({
       viewport: { width: 375, height: 780 },
     });
-    const page = await context.newPage();
+    let page = await context.newPage();
     page.setDefaultTimeout(6500);
     page.on("pageerror", (e) => console.error(e.message));
     const origin = "http://127.0.0.1:" + server.address().port;
@@ -160,15 +168,16 @@ test(
     );
     unavailable = false;
     revision++;
-    const reload = page.waitForEvent("load", { timeout: 20000 });
-    const prompt = page.waitForEvent("dialog", { timeout: 20000 });
     await page.evaluate(async () => {
       await (await navigator.serviceWorker.ready).update();
     });
-    const update = await prompt;
-    assert.match(update.message(), /nueva versión/);
-    await update.accept();
-    await reload;
+    await untilTrue(() => waiting(page));
+    await page.getByText(/Hay una nueva versión/).waitFor();
+    await shown("Pendientes: 1");
+    await page.close();
+    page = await context.newPage();
+    page.setDefaultTimeout(6500);
+    await page.goto(origin);
     await shown("Pendientes: 1");
     const other = await context.newPage();
     await other.goto(origin);

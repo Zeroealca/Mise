@@ -1,7 +1,7 @@
 import { AppShell, type Visit } from "./shell";
 import type { RangeChoice } from "./shopping";
 import { recipeErrors, explain } from "./recipe-errors";
-import { lazy, Suspense, useEffect, useState, useRef } from "react";
+import { lazy, Suspense, useContext, useEffect, useState, useRef } from "react";
 import {
   Engine,
   StaleResolution,
@@ -23,14 +23,27 @@ import {
   units,
   type Access,
 } from "@mise/validation";
-import { allowed, grants, type Denial } from "./access";
+import {
+  allowed,
+  grants,
+  validated,
+  AuthorizationLifetime,
+  type Denial,
+} from "./access";
 import { request } from "./session";
 
 const Planner = lazy(() => import("./plans"));
 const BackupPanel = lazy(() => import("./backup"));
 const Cookbook = lazy(() => import("./recipes"));
+const contentNames: Record<string, string> = {
+  ingredient: "Ingrediente",
+  recipe: "Receta",
+  plan: "Plan",
+  shopping: "Compra",
+};
 const labels: Record<State, string> = {
-  changed: "Cambio de cuenta",
+  invalid: "No se pudo validar el envío. Se conservan tus cambios.",
+  changed: "Cambió el acceso a tu cocina",
   forbidden: "Acceso prohibido",
   missing: "Espacio no disponible",
   upgrade: "Actualiza Mise para sincronizar",
@@ -45,12 +58,15 @@ const labels: Record<State, string> = {
 };
 export function SyncPanel({
   account,
+  changedKitchen,
   stop,
   logout,
   onChange,
   onInvalid,
+  onRenew,
 }: {
   account: Access;
+  changedKitchen: boolean;
   stop: { current: () => void };
   logout: (
     db: LocalStore,
@@ -59,10 +75,13 @@ export function SyncPanel({
   ) => Promise<void>;
 
   onChange: () => void;
+  onRenew: (fresh: Access) => void;
   onInvalid: (reason: Denial) => void;
 }) {
   const reasons: Record<string, string> = {
     ...recipeErrors,
+    forbidden:
+      "No puedes modificar este elemento. Tu edición sigue guardada en este dispositivo.",
     "missing-source":
       "Sincroniza las recetas e ingredientes pendientes o sustituye los platos afectados.",
     "locked-entry":
@@ -74,10 +93,21 @@ export function SyncPanel({
     "id-reused": "El identificador de operación ya está en uso.",
     "restore-required": "El elemento fue eliminado.",
     "not-deleted": "El elemento ya está activo.",
-    forbidden: "No tienes permiso para este cambio.",
     unsupported: "Actualiza Mise para continuar.",
   };
-  const [db] = useState(() => new LocalStore(account));
+  const lifetime = useContext(AuthorizationLifetime);
+  const [db] = useState(() => {
+    const mounted = { ...account };
+    return new LocalStore(
+      mounted,
+      undefined,
+      () => !!lifetime && !lifetime.aborted && allowed(mounted),
+    );
+  });
+  const [review, setReview] =
+    useState<Awaited<ReturnType<LocalStore["review"]>>>(null);
+  const renew = useRef(onRenew);
+  renew.current = onRenew;
   const [state, setState] = useState<State>("busy");
   const [backup, toggle] = useState(false);
   const [visit, setVisit] = useState<Visit>({ page: "Hoy" });
@@ -97,10 +127,23 @@ export function SyncPanel({
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
     if (!dirty) return;
+    let release: () => void;
+    const editing = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    void navigator.locks.request(
+      "mise-update",
+      { mode: "shared" },
+      () => editing,
+    );
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    return () => {
+      release();
+      window.removeEventListener("beforeunload", warn);
+    };
   }, [dirty]);
+  const [notice, dismiss] = useState(changedKitchen);
   const [warning, setWarning] = useState("");
   const [pending, setPending] = useState<number | null>(null);
   const [copyCount, setCopyCount] = useState(0);
@@ -119,6 +162,9 @@ export function SyncPanel({
   const retry = useRef<() => void>(() => {});
   const invalid = useRef(onInvalid);
   invalid.current = onInvalid;
+  useEffect(() => {
+    if (state === "upgrade" && !dirty) void invalid.current("upgrade");
+  }, [state, dirty]);
   const change = useRef(onChange);
   change.current = onChange;
   useEffect(() => {
@@ -265,9 +311,11 @@ export function SyncPanel({
         issues,
         count,
         copyCount: await db.recovery.count(),
+        review: await db.review(),
       };
     }).subscribe({
-      next: ({ issues, count, copyCount }) => {
+      next: ({ issues, count, copyCount, review }) => {
+        setReview(review);
         setCopyCount(copyCount);
         setPending(count);
         setIssues(issues);
@@ -275,26 +323,44 @@ export function SyncPanel({
       error: fail,
     });
     const engine = new Engine(db, request, async (a) => {
-      await grants.transaction("rw", grants.access, async () => {
-        const current = await grants.access.get("active");
-        if (
-          !alive ||
-          !current ||
-          !allowed(account) ||
-          !allowed(current) ||
-          scope(current) !== scope(a)
-        )
-          throw new Error("Account changed");
-        if (a.expiresAt !== current.expiresAt)
-          await grants.access.put({ ...current, ...a }, "active");
-      });
+      const fresh = validated(a);
+      const unchanged = (old: Access) =>
+        old.expiresAt === a.expiresAt &&
+        old.workspace.name === a.workspace.name &&
+        old.workspace.hasOtherMembers === a.workspace.hasOtherMembers &&
+        old.user.name === a.user.name &&
+        old.user.email === a.user.email;
+      const changed = await grants.transaction(
+        "rw",
+        grants.access,
+        async () => {
+          const current = await grants.access.get("active");
+          if (
+            !alive ||
+            !current ||
+            !allowed(db.account) ||
+            !allowed(current) ||
+            current.context !== a.context ||
+            scope(current) !== scope(a)
+          )
+            throw new Error("Account changed");
+          if (a.workspace.role === "OWNER" && unchanged(current)) return false;
+          await grants.access.put({ ...current, ...fresh }, "active");
+          db.assertActive();
+          return true;
+        },
+      );
+      if (!alive || (!changed && unchanged(db.account))) return;
+      db.assertActive();
+      Object.assign(db.account, fresh);
+      renew.current(fresh);
     });
     const control = engine.start((s, e) => {
       if (!alive) return;
       if (s === "auth" || s === "forbidden" || s === "missing")
         return invalid.current(s);
       try {
-        if (s === "changed" || !allowed(account)) {
+        if (s === "changed" || !allowed(db.account)) {
           change.current();
           return;
         }
@@ -313,11 +379,14 @@ export function SyncPanel({
       sub.unsubscribe();
       db.close({ disableAutoOpen: false });
     };
-  }, [db, stop, account]);
+  }, [db, stop]);
   return (
     <AppShell
       name={account.user.name}
       workspace={account.workspace.name}
+      shared={
+        account.workspace.role === "MEMBER" || account.workspace.hasOtherMembers
+      }
       page={visit.page}
       go={go}
       pending={pending}
@@ -328,7 +397,7 @@ export function SyncPanel({
         <>
           <button
             className="secondary"
-            disabled={state === "busy"}
+            disabled={state === "busy" || state === "upgrade"}
             onClick={(e) => {
               e.currentTarget.closest("dialog")?.close();
               setWarning("");
@@ -337,16 +406,18 @@ export function SyncPanel({
           >
             Sincronizar ahora
           </button>
-          <Suspense fallback="Abriendo respaldo…">
-            <button
-              className="secondary"
-              aria-expanded={backup}
-              onClick={() => toggle(!backup)}
-            >
-              Respaldo JSON
-            </button>
-            {backup && <BackupPanel db={db} pending={pending} />}
-          </Suspense>
+          {account.workspace.role === "OWNER" && (
+            <Suspense fallback="Abriendo respaldo…">
+              <button
+                className="secondary"
+                aria-expanded={backup}
+                onClick={() => toggle(!backup)}
+              >
+                Respaldo JSON
+              </button>
+              {backup && <BackupPanel db={db} pending={pending} />}
+            </Suspense>
+          )}
           {(issues.length > 0 || copyCount > 0) && (
             <button
               className="secondary"
@@ -370,6 +441,78 @@ export function SyncPanel({
         </>
       }
     >
+      {state === "upgrade" && dirty && (
+        <p role="alert">
+          Se necesita actualizar Mise. Guarda o cancela la edición antes de
+          continuar.
+        </p>
+      )}
+      {notice && (
+        <div role="status">
+          Cambió tu acceso. Los cambios de la cocina anterior se conservan por
+          separado.
+          <button className="secondary" onClick={() => dismiss(false)}>
+            Entendido
+          </button>
+        </div>
+      )}
+      {review && warning && <p role="alert">{warning}</p>}
+      {review && (
+        <section role="status" className="grid gap-2">
+          <h3>Recupera los cambios de tu cocina</h3>
+          <p>
+            Cambios guardados: {review.count}. Con otra versión en el servidor:{" "}
+            {review.changed}. Se reanudará toda la cola, incluidos los cambios
+            que dependen de otros. Algún cambio puede haberse guardado ya en el
+            servidor sin que llegara la respuesta. Los conflictos y rechazos
+            requieren tu decisión.
+          </p>
+          <ol className="list-decimal pl-5">
+            {review.items.map((item, i) => (
+              <li key={i}>
+                {contentNames[item.entity] ?? "Cambio"}
+                {item.name && " · " + item.name}
+                {item.state === "waiting"
+                  ? " · En espera"
+                  : item.state === "pending"
+                    ? item.base !== item.remote &&
+                      " · Versión local de partida " +
+                        item.base +
+                        ", servidor " +
+                        item.remote
+                    : " · Requiere revisión"}
+                {item.dependencies && " · Con dependencias"}
+              </li>
+            ))}
+          </ol>
+          <button
+            onClick={() => {
+              if (!allowed(account)) return change.current();
+              const accepted = confirm(
+                "¿Reanudar toda la cola de tu cocina con las versiones originales?",
+              );
+              // Native dialogs can suspend timers and storage events.
+              if (!allowed(account)) return change.current();
+              if (!accepted) return;
+              setWarning("");
+              void db
+                .resume(review)
+                .then(() => retry.current())
+                .catch((e) => {
+                  if (lifetime?.aborted) return;
+                  if (!allowed(account)) return change.current();
+                  setWarning(
+                    e instanceof StaleResolution
+                      ? "Los cambios pendientes se actualizaron. Revísalos nuevamente antes de continuar."
+                      : explain(e),
+                  );
+                });
+            }}
+          >
+            Reanudar cambios de mi cocina
+          </button>
+        </section>
+      )}
       <Suspense
         fallback={<p role="status">Preparando {visit.page.toLowerCase()}…</p>}
       >
@@ -386,7 +529,7 @@ export function SyncPanel({
         )}
       </Suspense>
       <div id="recovery" tabIndex={-1} className="grid gap-3">
-        {warning && <p role="alert">{warning}</p>}
+        {!review && warning && <p role="alert">{warning}</p>}
         {copyCount > 0 && <RecoveryArchive db={db} count={copyCount} />}
         {issues.length > 0 && (
           <h3>Conflictos pendientes o cambios rechazados</h3>

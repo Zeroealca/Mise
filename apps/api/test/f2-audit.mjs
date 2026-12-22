@@ -8,16 +8,16 @@ import "reflect-metadata";
 import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
 import { PrismaService } from "../dist/database/prisma.module.js";
-import { SyncService } from "../dist/sync/sync.service.js";
+import { FixtureSync } from "./scoped-sync.mjs";
 import { Engine } from "../../../packages/sync/dist/index.js";
-import { pushSchema } from "@mise/validation";
+import { sharedPushSchema } from "@mise/validation";
 import test from "node:test";
 test(
   "F2 audit: stale writes, atomicity, cursor precision and replay",
   { skip: !process.env.TEST_DATABASE_URL },
   async () => {
     const db = new PrismaService(),
-      sync = new SyncService(db);
+      sync = new FixtureSync(db);
     sync.registry = fixtures;
     const uuid = () => crypto.randomUUID();
     const op = (text, id = uuid(), baseVersion = 0) => ({
@@ -38,8 +38,15 @@ test(
       });
       return {
         user: { id, email, name },
-        workspace: { id: workspace.id, name: workspace.name, role: "OWNER" },
-        protocol: 2,
+        workspace: {
+          id: workspace.id,
+          name: workspace.name,
+          role: "OWNER",
+          membershipId: (await sync.owner(workspace.id)).membershipId,
+          hasOtherMembers: false,
+        },
+        protocol: 3,
+        grantExpiresAt: new Date(Date.now() + 600000).toISOString(),
         context: "test",
         expiresAt: new Date(Date.now() + 60000).toISOString(),
       };
@@ -53,7 +60,11 @@ test(
         sync.push(
           u,
           w,
-          pushSchema.parse({ workspaceId: w, operations: ops }).operations,
+          sharedPushSchema.parse({
+            workspaceId: w,
+            membershipId: a.workspace.membershipId,
+            operations: ops,
+          }).operations,
         );
       const read = () => sync.read(u, w);
       const page = (cursor, limit = 3) => sync.read(u, w, { cursor, limit });
@@ -119,10 +130,10 @@ test(
           1,
         );
         assert.equal(await store.outbox.count(), 0);
-        await assert.rejects(sync.read(b.user.id, w), (e) => e.status === 404);
+        await assert.rejects(sync.read(b.user.id, w), (e) => e.status === 409);
         await assert.rejects(
           sync.push(b.user.id, w, [createOp]),
-          (e) => e.status === 404,
+          (e) => e.status === 409,
         );
         console.log("recipe offline, commit+abort+replay, isolation OK");
         const edits = {
@@ -285,7 +296,7 @@ test(
         await assert.rejects(page(c), (e) => e.status === 410);
       await assert.rejects(
         sync.push(b.user.id, w, [item]),
-        (e) => e.status === 404,
+        (e) => e.status === 409,
       );
       const big = 9007199254740993n;
       await db.workspace.update({

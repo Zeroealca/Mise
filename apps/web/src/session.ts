@@ -1,10 +1,10 @@
-import { protocol, accessSchema, type Access } from "@mise/validation";
-import { HttpError } from "@mise/sync";
+import { sharedProtocol, type Access } from "@mise/validation";
+import { HttpError, parseAccess } from "@mise/sync";
 export { HttpError as ApiError };
 export type SessionState =
   | { kind: "loading" | "unavailable" }
   | { kind: "guest"; google: boolean; googleOnly: boolean }
-  | ({ kind: "active" } & Access);
+  | ({ kind: "active"; changedKitchen?: boolean } & Access);
 
 export async function request(
   path: string,
@@ -27,9 +27,10 @@ export async function request(
         ? { "X-Mise-Plan": "1" }
         : {}),
       ...(body ? { "Content-Type": "application/json" } : {}),
-      ...(context
-        ? { "X-Mise-Sync": String(protocol), "X-Mise-Context": context }
+      ...(path === "/workspaces/access" || context
+        ? { "X-Mise-Sync": String(sharedProtocol) }
         : {}),
+      ...(context ? { "X-Mise-Context": context } : {}),
     },
     cache: "no-store",
     ...(body
@@ -78,7 +79,7 @@ export async function restore(
   try {
     return {
       kind: "active",
-      ...accessSchema.parse(
+      ...parseAccess(
         await (coldStart
           ? readAccess(signal)
           : request("/workspaces/access", undefined, signal)),
@@ -107,7 +108,10 @@ export async function restore(
           providers.google === true,
       };
     }
-    if (error instanceof HttpError && [403, 404].includes(error.status))
+    if (
+      error instanceof HttpError &&
+      [400, 403, 404, 409, 426].includes(error.status)
+    )
       throw error;
     return { kind: "unavailable" };
   }

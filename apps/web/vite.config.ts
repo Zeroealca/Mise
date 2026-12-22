@@ -1,5 +1,7 @@
 // eslint-disable-next-line no-restricted-imports -- Build-time license emission only, never shipped to browsers.
 import { readFileSync } from "node:fs";
+// eslint-disable-next-line no-restricted-imports -- Build-time subresource integrity.
+import { createHash } from "node:crypto";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
@@ -38,7 +40,11 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: "prompt",
+      strategies: "injectManifest",
+      srcDir: "src",
+      filename: "sw.ts",
+      injectRegister: false,
+      includeManifestIcons: false,
       manifest: {
         name: "Mise",
         short_name: "Mise",
@@ -53,12 +59,24 @@ export default defineConfig({
           type: "image/png",
         })),
       },
-      workbox: {
-        clientsClaim: true,
-        navigateFallback: "index.html",
-        navigateFallbackDenylist: [/^\/api(?:[/?]|$)/i, /^\/health/],
-        globPatterns: ["**/*.{html,css,js,woff2,txt}"],
-        cleanupOutdatedCaches: true,
+      injectManifest: {
+        globPatterns: ["**/*.{html,css,js,woff2,txt,png}"],
+        manifestTransforms: [
+          async (entries) => ({
+            manifest: entries.map((entry) => ({
+              ...entry,
+              integrity:
+                "sha256-" +
+                createHash("sha256")
+                  .update(
+                    readFileSync(
+                      new URL("./dist/" + entry.url, import.meta.url),
+                    ),
+                  )
+                  .digest("base64"),
+            })),
+          }),
+        ],
       },
     }),
   ],

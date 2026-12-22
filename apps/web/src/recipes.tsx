@@ -125,7 +125,7 @@ export default function Cookbook({
         ? b.time.localeCompare(a.time)
         : a.name.localeCompare(b.name, "es"),
     );
-  const writable = db.account.workspace.role === "OWNER";
+  const writable = allowed(db.account);
   function reset() {
     setError("");
     setQuery("");

@@ -1,6 +1,6 @@
+import { ProtocolGuard } from "../workspaces/protocol.js";
 import {
   BadRequestException,
-  HttpException,
   UnauthorizedException,
   Body,
   Controller,
@@ -23,10 +23,9 @@ import {
   ApiTags,
 } from "@nestjs/swagger";
 import {
-  pullSchema,
-  protocol,
-  pushSchema,
-  scopeSchema,
+  sharedScopeSchema,
+  sharedPullSchema,
+  sharedPushSchema,
   makeSyncDocs,
 } from "@mise/validation";
 import {
@@ -37,7 +36,11 @@ import {
 import { PrismaModule } from "../database/prisma.module.js";
 import { SyncService } from "./sync.service.js";
 const syncDocs = makeSyncDocs();
-@ApiHeader({ name: "X-Mise-Sync", required: true, description: "Protocolo 2" })
+@ApiHeader({
+  name: "X-Mise-Sync",
+  required: true,
+  description: "Protocolo 3 con membershipId obligatorio",
+})
 @ApiHeader({
   name: "X-Mise-Context",
   required: true,
@@ -49,29 +52,51 @@ const syncDocs = makeSyncDocs();
 })
 @ApiResponse({ status: 401, description: "Sesión inválida o sustituida" })
 @ApiResponse({ status: 403, description: "Permisos insuficientes" })
+@ApiResponse({ status: 409, description: "Autorización de cocina obsoleta" })
 @ApiResponse({ status: 404, description: "Espacio inaccesible" })
 @ApiTags("Sync")
 @ApiCookieAuth()
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, ProtocolGuard)
 @Controller("api/sync")
 class SyncController {
   constructor(private readonly service: SyncService) {}
+  private scope(req: AuthenticatedRequest, data: { membershipId: string }) {
+    return {
+      session: { sessionId: req.sessionId, expiresAt: req.expiresAt },
+      membershipId: data.membershipId,
+    };
+  }
   private check(req: AuthenticatedRequest) {
-    if (req.headers["x-mise-sync"] !== String(protocol))
-      throw new HttpException("Actualización requerida", 426);
     if (req.headers["x-mise-context"] !== req.context)
       throw new UnauthorizedException();
   }
   @Get("bootstrap")
+  @ApiQuery({
+    name: "membershipId",
+    type: String,
+    required: true,
+    description: "UUID obligatorio para protocolo 3",
+  })
   @ApiQuery({ name: "workspaceId", type: String })
   @ApiOkResponse({ schema: syncDocs.page })
   bootstrap(@Req() req: AuthenticatedRequest, @Query() query: unknown) {
     this.check(req);
-    const parsed = scopeSchema.safeParse(query);
+    const parsed = sharedScopeSchema.safeParse(query);
     if (!parsed.success) throw new BadRequestException();
-    return this.service.read(req.identity.id, parsed.data.workspaceId);
+    return this.service.read(
+      req.identity.id,
+      parsed.data.workspaceId,
+      undefined,
+      this.scope(req, parsed.data),
+    );
   }
   @Get("pull")
+  @ApiQuery({
+    name: "membershipId",
+    type: String,
+    required: true,
+    description: "UUID obligatorio para protocolo 3",
+  })
   @ApiQuery({ name: "workspaceId", type: String })
   @ApiQuery({ name: "cursor", type: String })
   @ApiQuery({
@@ -84,12 +109,13 @@ class SyncController {
   @ApiOkResponse({ schema: syncDocs.page })
   pull(@Req() req: AuthenticatedRequest, @Query() query: unknown) {
     this.check(req);
-    const parsed = pullSchema.safeParse(query);
+    const parsed = sharedPullSchema.safeParse(query);
     if (!parsed.success) throw new BadRequestException();
     return this.service.read(
       req.identity.id,
       parsed.data.workspaceId,
       parsed.data,
+      this.scope(req, parsed.data),
     );
   }
   @Post("push")
@@ -108,7 +134,7 @@ class SyncController {
   @ApiOkResponse({ schema: syncDocs.results })
   push(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
     this.check(req);
-    const parsed = pushSchema.safeParse(body);
+    const parsed = sharedPushSchema.safeParse(body);
     if (
       !parsed.success ||
       (req.headers["x-mise-plan"] === "1" &&
@@ -120,6 +146,7 @@ class SyncController {
       req.identity.id,
       parsed.data.workspaceId,
       parsed.data.operations,
+      this.scope(req, parsed.data),
     );
   }
 }

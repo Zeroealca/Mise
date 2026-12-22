@@ -4,7 +4,7 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import "./setup.mjs";
 import { PrismaService } from "../dist/database/prisma.module.js";
-import { SyncService } from "../dist/sync/sync.service.js";
+import { FixtureSync } from "./scoped-sync.mjs";
 import { runImport } from "../dist/import/run.js";
 import { parseLines } from "../dist/import/normalize.js";
 import { LocalStore } from "../../../packages/sync/dist/index.js";
@@ -33,7 +33,7 @@ test(
   async (t) => {
     const db = new PrismaService();
     t.after(() => db.$disconnect());
-    const sync = new SyncService(db);
+    const sync = new FixtureSync(db);
     async function owner() {
       const user = await db.user.create({
         data: { name: "Test", email: randomUUID() + "@example.test" },

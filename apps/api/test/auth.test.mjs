@@ -1,3 +1,4 @@
+import { verifyKitchen } from "./kitchen.mjs";
 import { fixtures } from "../../../packages/validation/test/fixtures.mjs";
 import { SyncService } from "../dist/sync/sync.service.js";
 import { verifySync } from "./sync.mjs";
@@ -30,12 +31,12 @@ test(
       login = "/auth/sign-in/email",
       personal = "/workspaces/personal";
     const contexts = new Map();
-    const request = (path, cookie = "", body, source = origin) =>
+    const request = (path, cookie = "", body, source = origin, version = "3") =>
       fetch(base + "/api" + path, {
         headers: {
-          ...(path.startsWith("/sync/")
+          ...(path.startsWith("/sync/") || version === "3"
             ? {
-                "X-Mise-Sync": "2",
+                "X-Mise-Sync": version,
                 "X-Mise-Context": contexts.get(cookie) ?? "unknown",
               }
             : {}),
@@ -84,12 +85,14 @@ test(
       const r = await request(signup, "", data);
       assert.equal(r.status, 200);
       const cookie = cookieOf(r);
-      contexts.set(cookie, (await read("/workspaces/access", cookie)).context);
+      const { workspace, context } = await read("/workspaces/access", cookie);
+      contexts.set(cookie, context);
       const me = await read("/me", cookie);
       assert.equal(me.email, data.email);
-      const workspace = await read(personal, cookie);
+
       assert.equal(workspace.role, "OWNER");
-      assert.deepEqual(await read("/workspaces", cookie), [workspace]);
+      for (const path of [personal, "/workspaces"])
+        assert.equal((await request(path, cookie)).status, 404);
       return { cookie, me, workspace };
     }
     const first = await register(a),
@@ -108,7 +111,7 @@ test(
             await fetch(url, {
               headers: {
                 cookie: first.cookie,
-                "X-Mise-Sync": "2",
+                "X-Mise-Sync": "3",
                 "X-Mise-Context": contexts.get(second.cookie),
               },
             })
@@ -117,6 +120,7 @@ test(
         );
         const denied = await request("/sync/push", first.cookie, {
           workspaceId: first.workspace.id,
+          membershipId: first.workspace.membershipId,
           operations: [
             {
               entity: "note",
@@ -132,6 +136,12 @@ test(
         assert.equal((await denied.json())[0].reason, "unsupported");
       },
     );
+    await t.test("F8 kitchen transition", () =>
+      verifyKitchen({ db, base, origin, first, second, request }),
+    );
+    second.workspace = (
+      await read("/workspaces/access", second.cookie)
+    ).workspace;
     app.get(SyncService).registry = fixtures;
     await verifySync(t, { read, request, first, second, db });
     await t.test(
@@ -159,7 +169,7 @@ test(
         [second, first],
       ]) {
         assert.deepEqual(
-          await read("/workspaces/" + user.workspace.id, user.cookie),
+          (await read("/workspaces/access", user.cookie)).workspace,
           user.workspace,
         );
         assert.equal(

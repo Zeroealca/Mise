@@ -185,6 +185,7 @@ export type AuthenticatedRequest = IncomingMessage & {
   identity: Identity;
   expiresAt: string;
   context: string;
+  sessionId: string;
 };
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -201,6 +202,7 @@ export class SessionGuard implements CanActivate {
       !(await this.service.accepts(session.user, session.session.token))
     )
       throw new UnauthorizedException();
+    req.sessionId = session.session.id;
     req.context = createHash("sha256").update(session.session.id).digest("hex");
     req.expiresAt = session.session.expiresAt.toISOString();
     req.identity = identitySchema.parse(session.user);

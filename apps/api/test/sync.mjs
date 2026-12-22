@@ -8,12 +8,16 @@ export async function verifySync(t, { read, request, first, second, db }) {
     cookie,
     workspace: { id: workspaceId },
   } = first;
-  const start = "/sync/bootstrap?workspaceId=" + workspaceId;
+  const membershipId = first.workspace.membershipId;
+  const query = workspaceId + "&membershipId=" + membershipId;
+  const start = "/sync/bootstrap?workspaceId=" + query;
   const pull = (cursor) =>
-    "/sync/pull?workspaceId=" + workspaceId + "&limit=1&cursor=" + cursor;
+    "/sync/pull?workspaceId=" + query + "&limit=1&cursor=" + cursor;
   const push = (operations) =>
-    request("/sync/push", cookie, { workspaceId, operations });
-  const account = await read("/workspaces/access", cookie);
+    request("/sync/push", cookie, { workspaceId, membershipId, operations });
+  const account = await (
+    await request("/workspaces/access", cookie, undefined, undefined, "3")
+  ).json();
   assert.ok(!("token" in account));
   const op = {
     aggregateId: crypto.randomUUID(),
@@ -28,15 +32,16 @@ export async function verifySync(t, { read, request, first, second, db }) {
     "sync validates membership, origin, shape, session and batch bounds",
     async () => {
       assert.equal((await request(start)).status, 401);
-      assert.equal((await request(start, second.cookie)).status, 404);
+      assert.equal((await request(start, second.cookie)).status, 409);
       assert.equal(
         (
           await request("/sync/push", second.cookie, {
             workspaceId,
+            membershipId,
             operations: [op],
           })
         ).status,
-        404,
+        409,
       );
       assert.equal(
         (await request("/sync/push", cookie, {}, "https://example.invalid"))
@@ -105,7 +110,7 @@ export async function verifySync(t, { read, request, first, second, db }) {
     async () => {
       let lose = true;
       const send = async (path, body) => {
-        const r = await request(path, cookie, body);
+        const r = await request(path, cookie, body, undefined, "3");
         if (!r.ok) throw new HttpError(r.status);
         if (body && lose) {
           lose = false;
@@ -167,7 +172,7 @@ export async function verifySync(t, { read, request, first, second, db }) {
       ]);
       assert.ok(responses.every((r) => r.ok));
       const tail = await read(
-        "/sync/pull?workspaceId=" + workspaceId + "&cursor=" + snap.nextCursor,
+        "/sync/pull?workspaceId=" + query + "&cursor=" + snap.nextCursor,
         cookie,
       );
       const ids = [...snap.records, ...tail.records].map((r) => r.aggregateId);

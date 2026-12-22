@@ -5,8 +5,15 @@ import assert from "node:assert/strict";
 import { Engine, valid, HttpError, storageMessage, backoff } from "@mise/sync";
 const account = () => ({
   user: { id: crypto.randomUUID(), name: "Ana", email: "a@example.org" },
-  workspace: { id: crypto.randomUUID(), name: "Casa", role: "OWNER" },
-  protocol: 2,
+  workspace: {
+    id: crypto.randomUUID(),
+    name: "Casa",
+    role: "OWNER",
+    membershipId: crypto.randomUUID(),
+    hasOtherMembers: false,
+  },
+  protocol: 3,
+  grantExpiresAt: new Date(Date.now() + 600000).toISOString(),
   context: "test",
   expiresAt: new Date(Date.now() + 60000).toISOString(),
 });

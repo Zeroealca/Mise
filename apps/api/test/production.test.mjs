@@ -253,7 +253,12 @@ test(
     assert.ok(cookie.includes("__Secure-better-auth.session_token="));
     assert.ok(cookie.includes("__Host-mise-continuity="));
     assert.equal(
-      (await call("workspaces/access", undefined, { cookie })).status,
+      (
+        await call("workspaces/access", undefined, {
+          cookie,
+          "x-mise-sync": "3",
+        })
+      ).status,
       200,
     );
     await t.test(
@@ -284,13 +289,29 @@ test(
         };
         const accessResponse = await proxy.fetch(
           new Request(origin + compiled.replace("$1", "workspaces/access"), {
-            headers: clientHeaders,
+            headers: { ...clientHeaders, "x-mise-sync": "3" },
           }),
         );
         assert.equal(accessResponse.status, 200);
         const access = await accessResponse.json();
         const workspaceId = access.workspace.id;
-        const scope = "workspaceId=" + workspaceId;
+        for (const version of ["2", "3, 3"]) {
+          const rejected = await proxy.fetch(
+            new Request(origin + compiled.replace("$1", "workspaces/access"), {
+              headers: { ...clientHeaders, "x-mise-sync": version },
+            }),
+          );
+          assert.equal(rejected.status, 426);
+          assert.equal(
+            rejected.headers.get("cache-control"),
+            "private, no-store",
+          );
+        }
+        const scope =
+          "workspaceId=" +
+          workspaceId +
+          "&membershipId=" +
+          access.workspace.membershipId;
         const request = (route, query, body) => {
           const dest = compiled.replace("$1", route);
           return proxy.fetch(
@@ -307,6 +328,40 @@ test(
         };
         const bootstrap = "sync/bootstrap";
         const page = await request(bootstrap, scope);
+        const v3 = await proxy.fetch(
+          new Request(origin + compiled.replace("$1", "workspaces/access"), {
+            headers: { ...clientHeaders, "x-mise-sync": "3" },
+          }),
+        );
+        const grant = await v3.json();
+        assert.equal(grant.protocol, 3);
+        const scoped =
+          origin +
+          compiled.replace("$1", bootstrap) +
+          "&" +
+          "workspaceId=" +
+          workspaceId +
+          "&membershipId=" +
+          grant.workspace.membershipId;
+        const headers = {
+          ...clientHeaders,
+          "x-mise-sync": "3",
+          "x-mise-context": grant.context,
+        };
+        assert.equal(
+          (await proxy.fetch(new Request(scoped, { headers }))).status,
+          200,
+        );
+        assert.equal(
+          (
+            await proxy.fetch(
+              new Request(scoped + "&membershipId=" + randomUUID(), {
+                headers,
+              }),
+            )
+          ).status,
+          400,
+        );
         assert.equal(page.status, 200);
         const cursor = (await page.json()).nextCursor;
         const pull = scope + "&cursor=" + encodeURIComponent(cursor);
@@ -347,6 +402,7 @@ test(
         assert.equal(duplicate.headers.get("cache-control"), "no-store");
         const body = {
           workspaceId,
+          membershipId: grant.workspace.membershipId,
           operations: [
             {
               operationId: randomUUID(),

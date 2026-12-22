@@ -2,14 +2,21 @@ import { FixtureStore } from "../../../packages/validation/test/fixtures.mjs";
 
 import "fake-indexeddb/auto";
 import { Engine, HttpError } from "@mise/sync";
-import { pushSchema } from "@mise/validation";
+import { sharedPushSchema } from "@mise/validation";
 import assert from "node:assert/strict";
 
 const uuid = () => crypto.randomUUID();
 const account = {
   user: { id: uuid(), email: "test@example.org", name: "A" },
-  workspace: { id: uuid(), name: "X", role: "OWNER" },
-  protocol: 2,
+  workspace: {
+    id: uuid(),
+    name: "X",
+    role: "OWNER",
+    membershipId: crypto.randomUUID(),
+    hasOtherMembers: false,
+  },
+  protocol: 3,
+  grantExpiresAt: new Date(Date.now() + 600000).toISOString(),
   context: "test",
   expiresAt: new Date(Date.now() + 60000).toISOString(),
 };
@@ -129,6 +136,7 @@ test("audit: generation cancellation, ack rollback and bounded heads", async () 
     const payload = { text: "\u0001".repeat(512) };
     const body = {
       workspaceId: account.workspace.id,
+      membershipId: account.workspace.membershipId,
       operations: Array.from({ length: 20 }, () => ({
         type: "create",
         entity: "note",
@@ -139,10 +147,10 @@ test("audit: generation cancellation, ack rollback and bounded heads", async () 
         payload,
       })),
     };
-    assert.equal(pushSchema.safeParse(body).success, true);
+    assert.equal(sharedPushSchema.safeParse(body).success, true);
     console.log(
       "max escaped batch",
-      pushSchema.safeParse(body).success,
+      sharedPushSchema.safeParse(body).success,
       JSON.stringify(body).length,
     );
     const many = Array.from({ length: 2000 }, () => ({
@@ -472,4 +480,90 @@ test("R4: local reads and edits continue during a stalled access request and ret
     noop,
   ).run();
   assert.equal(await store.outbox.count(), 0);
+});
+
+test("F8.1D a prepared batch cannot cross a new review or a replaced owner grant", async (t) => {
+  const store = fresh();
+  t.after(() => store.delete());
+  const op = await store.note("held");
+  const id = store.account.workspace.membershipId;
+  const sent = [];
+  const engine = new Engine(
+    store,
+    async (path, body) => {
+      if (path.endsWith("access")) return store.account;
+      if (body) {
+        sent.push(body);
+        throw Error("unapproved push");
+      }
+      return page();
+    },
+    noop,
+  );
+  const batch = store.batch.bind(store);
+  for (const change of ["review", "rotation", "missing"]) {
+    await store.meta.put(id, "owner");
+    await store.meta.delete("review");
+    const hook = t.mock.method(store, "batch", async () => {
+      const prepared = await batch();
+      assert.deepEqual(
+        prepared.map((e) => e.op),
+        [op],
+      );
+      if (change === "review") await store.meta.put(id, "review");
+      else if (change === "rotation") await store.meta.put(uuid(), "owner");
+      else await store.meta.delete("owner");
+      return prepared;
+    });
+    if (change === "review") {
+      await engine.run();
+      assert.equal(await store.meta.get("review"), id);
+    } else await assert.rejects(engine.run(), (e) => e.status === 401);
+    assert.equal(hook.mock.callCount(), 1);
+    hook.mock.restore();
+    assert.deepEqual(sent, []);
+    assert.deepEqual(
+      (await store.outbox.toArray()).map((e) => e.op),
+      [op],
+    );
+  }
+});
+
+test("F8.1D approval during access cannot reuse the response from before consent", async (t) => {
+  const store = fresh();
+  t.after(() => store.delete());
+  const op = await store.note("approval");
+  const id = store.account.workspace.membershipId;
+  await store.meta.put(id, "review");
+  const seen = await store.review();
+  let reads = 0;
+  const sent = [];
+  const engine = new Engine(
+    store,
+    async (path, body) => {
+      if (path.endsWith("access")) {
+        if (++reads === 1) {
+          await store.resume(seen);
+          return store.account;
+        }
+        return {
+          ...store.account,
+          workspace: { ...store.account.workspace, membershipId: uuid() },
+        };
+      }
+      if (body) {
+        sent.push(body);
+        throw Error("stale push");
+      }
+      return page();
+    },
+    noop,
+  );
+  await assert.rejects(engine.run(), (e) => e.status === 401);
+  assert.equal(reads, 2);
+  assert.deepEqual(sent, []);
+  assert.deepEqual(
+    (await store.outbox.toArray()).map((e) => e.op),
+    [op],
+  );
 });

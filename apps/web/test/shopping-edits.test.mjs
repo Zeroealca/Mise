@@ -161,12 +161,15 @@ test(
     await c.setOffline(false);
     await see(p, "Pendientes: 0");
     const { workspace, context } = await (
-      await c.request.get(url + "/api/workspaces/access")
+      await c.request.get(url + "/api/workspaces/access", {
+        headers: { "x-mise-sync": "3" },
+      })
     ).json();
     const restore = await c.request.post(url + "/api/sync/push", {
-      headers: { origin: url, "x-mise-sync": "2", "x-mise-context": context },
+      headers: { origin: url, "x-mise-sync": "3", "x-mise-context": context },
       data: {
         workspaceId: workspace.id,
+        membershipId: workspace.membershipId,
         operations: [
           {
             entity: "shopping",

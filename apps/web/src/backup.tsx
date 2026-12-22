@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   commitImport,
   exportBackup,
@@ -6,7 +6,7 @@ import {
   preview,
   type LocalStore,
 } from "@mise/sync";
-import { allowed } from "./access";
+import { allowed, AuthorizationLifetime } from "./access";
 export default function BackupPanel({
   db,
   pending,
@@ -17,14 +17,26 @@ export default function BackupPanel({
   const [batch, set] = useState<Awaited<ReturnType<typeof preview>>>();
   const [busy, wait] = useState(false);
   const [message, tell] = useState("");
+  const lifetime = useContext(AuthorizationLifetime);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const authorized = () =>
-    allowed(db.account) && db.account.workspace.role === "OWNER";
+    mounted.current &&
+    !!lifetime &&
+    !lifetime.aborted &&
+    allowed(db.account) &&
+    db.account.workspace.role === "OWNER";
   async function run(work: () => Promise<void>) {
     wait(true);
     tell("");
     set(undefined);
     try {
-      if (!allowed(db.account)) throw new Error();
+      if (!authorized()) throw new Error();
       await work();
     } catch {
       tell(
@@ -34,6 +46,7 @@ export default function BackupPanel({
       wait(false);
     }
   }
+  if (!authorized()) return null;
   return (
     <section className="grid gap-2">
       <p>
@@ -53,7 +66,7 @@ export default function BackupPanel({
         onClick={() =>
           void run(async () => {
             const text = await exportBackup(db);
-            if (!allowed(db.account)) throw new Error();
+            if (!authorized()) throw new Error();
             const link = document.createElement("a");
             link.href = URL.createObjectURL(
               new Blob([text], { type: "application/json" }),

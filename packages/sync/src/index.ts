@@ -1,8 +1,7 @@
 import {
   pageSchema,
-  protocol,
+  sharedAccessSchema,
   resultsSchema,
-  accessSchema,
   type Access,
 } from "@mise/validation";
 import { LocalStore, scope, valid, liveQuery } from "./store.js";
@@ -13,6 +12,17 @@ export class HttpError extends Error {
     super("HTTP " + status);
     this.status = status;
   }
+}
+export function parseAccess(raw: unknown) {
+  const result = sharedAccessSchema.safeParse(raw);
+  if (!result.success) throw new HttpError(426);
+  return result.data;
+}
+export function syncQuery(a: Access) {
+  return new URLSearchParams({
+    workspaceId: a.workspace.id,
+    membershipId: a.workspace.membershipId,
+  }).toString();
 }
 class AccountChanged extends HttpError {
   constructor() {
@@ -36,6 +46,7 @@ export type Requester = (
   context?: string,
 ) => Promise<unknown>;
 export type State =
+  | "invalid"
   | "changed"
   | "forbidden"
   | "missing"
@@ -57,7 +68,10 @@ export class Engine {
     private verified: (a: Access) => Promise<void>,
   ) {}
   async run(signal: AbortSignal = new AbortController().signal) {
-    const check = () => signal.throwIfAborted();
+    const check = () => {
+      signal.throwIfAborted();
+      this.db.assertActive();
+    };
     const send = async (path: string, body?: unknown, context?: string) => {
       check();
       const value = await cancellable(
@@ -67,17 +81,23 @@ export class Engine {
       check();
       return value;
     };
-    let more = true;
+    let more = true,
+      reset = false;
     while (more) {
       check();
       more = await navigator.locks.request(
         this.db.name,
         { signal },
         async () => {
-          const a = accessSchema.parse(await send("/workspaces/access"));
+          // A retained confirmation can release review while an earlier
+          // access response is in flight. That turn cannot authorize a push.
+          const held =
+            this.db.account.workspace.role === "OWNER" &&
+            (await this.db.meta.get("review")) !== undefined;
+          const a = parseAccess(await send("/workspaces/access"));
           if (!valid(a)) throw new HttpError(401);
           if (scope(a) !== scope(this.db.account)) throw new AccountChanged();
-          if (a.protocol !== protocol || !a.context) throw new HttpError(426);
+
           if (this.db.account.context && a.context !== this.db.account.context)
             throw new AccountChanged();
           await cancellable(signal, this.verified(a));
@@ -86,7 +106,7 @@ export class Engine {
           const bootstrap = async () => {
             const page = pageSchema.parse(
               await send(
-                "/sync/bootstrap?workspaceId=" + workspaceId,
+                "/sync/bootstrap?" + syncQuery(a),
                 undefined,
                 a.context,
               ),
@@ -99,13 +119,31 @@ export class Engine {
           const cursor =
             (await this.db.meta.get("cursor")) ?? (await bootstrap());
           check();
-          const batch = await this.db.batch();
+          const reviewing = await this.db.meta.get("review");
+          if (held && reviewing === undefined) return true;
+          const batch = reviewing ? [] : await this.db.batch();
           check();
           if (batch.length) {
+            // A native dialog can pause a tab while it prepares a batch.
+            // Read both fences again in a fresh IDB transaction at dispatch.
+            if (a.workspace.role === "OWNER") {
+              const [owner, review] = await this.db.meta.bulkGet([
+                "owner",
+                "review",
+              ]);
+              check();
+              if (owner !== a.workspace.membershipId)
+                throw new AccountChanged();
+              if (review !== undefined) return false;
+            }
             const results = resultsSchema.parse(
               await send(
                 "/sync/push",
-                { workspaceId, operations: batch.map((e) => e.op) },
+                {
+                  workspaceId,
+                  membershipId: a.workspace.membershipId,
+                  operations: batch.map((e) => e.op),
+                },
                 a.context,
               ),
             );
@@ -115,8 +153,8 @@ export class Engine {
           try {
             const page = pageSchema.parse(
               await send(
-                "/sync/pull?workspaceId=" +
-                  workspaceId +
+                "/sync/pull?" +
+                  syncQuery(a) +
                   "&cursor=" +
                   encodeURIComponent(cursor),
                 undefined,
@@ -132,9 +170,11 @@ export class Engine {
             check();
             if (page.hasMore) return true;
           } catch (e) {
-            if (!(e instanceof HttpError && e.status === 410)) throw e;
+            if (reset || !(e instanceof HttpError && e.status === 410)) throw e;
+            reset = true;
             await bootstrap();
           }
+          if (reviewing) return false;
           return !!(await this.db.outbox
             .where("state")
             .equals("pending")
@@ -169,10 +209,13 @@ export class Engine {
         if (!stopped) report("ready");
       } catch (e) {
         if (stopped) return;
-        if (e instanceof HttpError && [401, 403, 404, 426].includes(e.status)) {
+        if (
+          e instanceof HttpError &&
+          [401, 403, 404, 409, 426].includes(e.status)
+        ) {
           stop();
           report(
-            e instanceof AccountChanged
+            e instanceof AccountChanged || e.status === 409
               ? "changed"
               : e.status === 401
                 ? "auth"
@@ -182,6 +225,11 @@ export class Engine {
                     ? "missing"
                     : "upgrade",
           );
+          return;
+        }
+        if (e instanceof HttpError && e.status === 400) {
+          report("invalid");
+          again = false;
           return;
         }
         const temporary =
@@ -215,6 +263,11 @@ export class Engine {
       }
     };
     const offline = () => report("offline");
+    const visible = () => {
+      if (document.visibilityState === "visible") void sync();
+    };
+    if (typeof document !== "undefined")
+      document.addEventListener("visibilitychange", visible);
     const events = ["online", "focus", "pageshow"];
     for (const name of events) window.addEventListener(name, sync);
     window.addEventListener("offline", offline);
@@ -236,6 +289,8 @@ export class Engine {
       stopped = true;
       clearTimeout(timer);
       subscription.unsubscribe();
+      if (typeof document !== "undefined")
+        document.removeEventListener("visibilitychange", visible);
       for (const name of events) window.removeEventListener(name, sync);
       window.removeEventListener("offline", offline);
     }

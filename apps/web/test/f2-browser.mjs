@@ -1,3 +1,4 @@
+import { waitForLock } from "./observe.mjs";
 // Isolated Chrome profile and synthetic API only. Run after pnpm build.
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
@@ -13,9 +14,16 @@ test(
     const uuid = () => crypto.randomUUID();
     const make = (name) => ({
       user: { id: uuid(), name, email: name + "@example.org" },
-      workspace: { id: uuid(), name: "Kitchen " + name, role: "OWNER" },
+      workspace: {
+        id: uuid(),
+        name: "Kitchen " + name,
+        role: "OWNER",
+        membershipId: crypto.randomUUID(),
+        hasOtherMembers: false,
+      },
       context: crypto.randomUUID(),
-      protocol: 2,
+      protocol: 3,
+      grantExpiresAt: new Date(Date.now() + 600000).toISOString(),
       expiresAt: new Date(Date.now() + 600000).toISOString(),
     });
     const a = make("Ana"),
@@ -193,21 +201,9 @@ test(
           () => new Promise(() => {}),
         );
       });
-      await tab.waitForFunction(async () =>
-        (await navigator.locks.query()).held.some(
-          (l) => l.name === "audit-close",
-        ),
-      );
+      await waitForLock(tab, "audit-close");
       await tab.close();
-      // Chrome can acknowledge tab closure before releasing its Web Locks.
-      await p.waitForFunction(
-        async () =>
-          !(await navigator.locks.query()).held.some(
-            (lock) => lock.name === "audit-close",
-          ),
-        undefined,
-        { timeout: 5000 },
-      );
+      await waitForLock(p, "audit-close", false);
       assert.equal(
         await p.evaluate(() =>
           navigator.locks.request(

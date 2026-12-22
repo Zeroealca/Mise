@@ -40,7 +40,16 @@ test("protected routes redirect only on a confirmed anonymous session", async (t
   mock.mock.mockImplementation(async () =>
     Response.json({
       user: { id: crypto.randomUUID(), name: "Ana", email: "a@example.com" },
-      workspace: { id: crypto.randomUUID(), name: "Personal", role: "OWNER" },
+      workspace: {
+        id: crypto.randomUUID(),
+        name: "Personal",
+        role: "OWNER",
+        membershipId: crypto.randomUUID(),
+        hasOtherMembers: false,
+      },
+      protocol: 3,
+      context: crypto.randomUUID(),
+      grantExpiresAt: new Date(Date.now() + 60000).toISOString(),
       expiresAt: new Date(Date.now() + 60000).toISOString(),
     }),
   );

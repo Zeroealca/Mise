@@ -47,8 +47,20 @@ export const accessSchema = z.object({
   protocol: z.number().int().optional(),
   context: z.string().min(1).optional(),
 });
-export type Access = z.infer<typeof accessSchema>;
+export type Access = z.infer<typeof sharedAccessSchema>;
 export * from "./recipes.js";
 export * from "./plans.js";
 export * from "./shopping.js";
 export * from "./backup.js";
+
+export const sharedProtocol = 3;
+export const sharedAccessSchema = accessSchema
+  .extend({
+    workspace: workspaceSchema
+      .extend({ membershipId: z.uuid(), hasOtherMembers: z.boolean() })
+      .strict(),
+    grantExpiresAt: z.iso.datetime(),
+    protocol: z.literal(sharedProtocol),
+    context: z.string().min(1),
+  })
+  .strict();

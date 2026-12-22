@@ -1,12 +1,14 @@
+import {
+  retryTransaction,
+  resolveActive,
+  requireScope,
+  type Scope,
+  type Active,
+} from "../workspaces/active.js";
 import { persistShopping } from "../shopping/persist.js";
 import { persistPlan } from "../plans/persist.js";
 import { persist } from "../recipes/persist.js";
-import {
-  Injectable,
-  NotFoundException,
-  ForbiddenException,
-  GoneException,
-} from "@nestjs/common";
+import { Injectable, GoneException } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import {
   canonical,
@@ -27,6 +29,11 @@ import type { Prisma, SyncEvent } from "../generated/prisma/client.js";
 type Tx = Prisma.TransactionClient;
 const encode = (id: string, n: bigint) =>
   Buffer.from(id + ":" + n).toString("base64url");
+function visible(active: Active, row: Pick<SyncEvent, "cursor" | "deletedAt">) {
+  return (
+    active.role === "OWNER" || !row.deletedAt || row.cursor > active.minCursor
+  );
+}
 function snapshot(row: SyncEvent) {
   const data = eventSchema.parse(row.payload);
   return recordSchema.parse({
@@ -43,36 +50,24 @@ function snapshot(row: SyncEvent) {
 export class SyncService {
   registry: Registry = entities;
   constructor(private readonly db: PrismaService) {}
-  private async authorize(
-    tx: Tx,
-    workspaceId: string,
-    userId: string,
-    write = false,
-  ) {
-    const member = await tx.workspaceMember.findUnique({
-      where: { workspaceId_userId: { workspaceId, userId } },
-    });
-    if (!member) throw new NotFoundException();
-    if (write && member.role !== "OWNER") throw new ForbiddenException();
-  }
   read(
     userId: string,
     workspaceId: string,
-    page?: { cursor: string; limit: number },
+    page: { cursor: string; limit: number } | undefined,
+    scope: Scope,
   ) {
-    return this.db.$transaction(
+    return retryTransaction(
+      this.db,
       async (tx): Promise<SyncPage> => {
-        await this.authorize(tx, workspaceId, userId);
-        const { syncCursor } = await tx.workspace.findUniqueOrThrow({
-          where: { id: workspaceId },
-          select: { syncCursor: true },
-        });
+        const active = await resolveActive(tx, userId, false, scope.session);
+        requireScope(active, workspaceId, scope.membershipId);
+        const { syncCursor, minCursor } = active;
         if (!page) {
           const rows = await tx.$queryRaw<
             SyncEvent[]
           >`SELECT DISTINCT ON ("aggregateId") * FROM sync_events WHERE "workspaceId"=${workspaceId}::uuid ORDER BY "aggregateId", version DESC`;
           return {
-            records: rows.map(snapshot),
+            records: rows.filter((row) => visible(active, row)).map(snapshot),
             nextCursor: encode(workspaceId, syncCursor),
             hasMore: false,
           };
@@ -81,7 +76,11 @@ export class SyncService {
           Buffer.from(page.cursor, "base64url").toString().split(":")[1] ?? "";
         if (!/^\d{1,19}$/.test(value)) throw new GoneException();
         const after = BigInt(value);
-        if (encode(workspaceId, after) !== page.cursor || after > syncCursor)
+        if (
+          encode(workspaceId, after) !== page.cursor ||
+          after < minCursor ||
+          after > syncCursor
+        )
           throw new GoneException();
         const rows = await tx.syncEvent.findMany({
           where: { workspaceId, cursor: { gt: after } },
@@ -100,12 +99,19 @@ export class SyncService {
           hasMore: last < syncCursor,
         };
       },
-      { isolationLevel: "RepeatableRead" },
+      { isolationLevel: "ReadCommitted" },
     );
   }
-  push(actorId: string, workspaceId: string, operations: WireOperation[]) {
-    return this.db.$transaction(
-      (tx) => this.pushInTransaction(tx, actorId, workspaceId, operations),
+  push(
+    actorId: string,
+    workspaceId: string,
+    operations: WireOperation[],
+    scope: Scope,
+  ) {
+    return retryTransaction(
+      this.db,
+      (tx) =>
+        this.pushInTransaction(tx, actorId, workspaceId, operations, scope),
       { timeout: 30000 },
     );
   }
@@ -114,17 +120,15 @@ export class SyncService {
     actorId: string,
     workspaceId: string,
     operations: WireOperation[],
+    scope: Scope,
   ) {
-    await this.authorize(tx, workspaceId, actorId, true);
-    // Keep the workspace lock through commit, including receipt checks and writes.
-    await tx.$queryRaw`SELECT id FROM workspaces WHERE id=${workspaceId}::uuid FOR UPDATE`;
-    const members = await tx.$queryRaw<
-      { role: string }[]
-    >`SELECT role::text FROM workspace_members WHERE "workspaceId"=${workspaceId}::uuid AND "userId"=${actorId}::uuid FOR SHARE`;
-    if (members[0]?.role !== "OWNER") throw new ForbiddenException();
+    const active = await resolveActive(tx, actorId, true, scope.session);
+    requireScope(active, workspaceId, scope.membershipId);
     const results: SyncResult[] = [];
     for (const operation of operations)
-      results.push(await this.apply(tx, actorId, workspaceId, operation));
+      results.push(
+        await this.apply(tx, actorId, workspaceId, operation, active),
+      );
     return results;
   }
   private async apply(
@@ -132,30 +136,68 @@ export class SyncService {
     actorId: string,
     workspaceId: string,
     op: WireOperation,
+    active: Active,
   ): Promise<SyncResult> {
     const { operationId, aggregateId, baseVersion, payload } = op;
     const fingerprint = createHash("sha256")
-      .update(canonical(op))
+      .update(
+        active.role === "OWNER"
+          ? canonical(op)
+          : active.membershipId + ":" + canonical(op),
+      )
       .digest("hex");
     const previous = await tx.syncReceipt.findUnique({
       where: { workspaceId_operationId: { workspaceId, operationId } },
     });
-    if (previous)
-      return previous.actorId === actorId &&
-        previous.fingerprint === fingerprint
-        ? resultSchema.parse(previous.result)
-        : {
-            operationId,
-            status: "rejected",
-            reason: "id-reused",
-            record: null,
-          };
+    const denied: SyncResult = {
+      operationId,
+      status: "rejected",
+      reason: "forbidden",
+      record: null,
+    };
+    if (previous) {
+      if (previous.actorId !== actorId || previous.fingerprint !== fingerprint)
+        return { ...denied, reason: "id-reused" };
+      const saved = resultSchema.parse(previous.result);
+      // Pre-fix conflicts may contain a hidden deletion. Check that exact
+      // revision, not the current head (it may since have been restored).
+      if (active.role === "MEMBER" && saved.record?.deletedAt) {
+        const event = await tx.syncEvent.findUnique({
+          where: {
+            workspaceId_aggregateId_version: {
+              workspaceId,
+              aggregateId,
+              version: saved.record.version,
+            },
+          },
+          select: { cursor: true, deletedAt: true },
+        });
+        if (!event || !visible(active, event)) return denied;
+      }
+      return saved;
+    }
     const adapter = this.registry.get(op.entity);
     const parsed = operationSchema.safeParse(op);
     const error = parsed.success
       ? problem(this.registry, parsed.data)
       : "invalid-data";
-    if (error || !adapter?.canWrite("OWNER")) {
+    const current = await tx.syncEvent.findFirst({
+      where: { workspaceId, aggregateId },
+      orderBy: { version: "desc" },
+    });
+    if (current && !visible(active, current)) {
+      await tx.syncReceipt.create({
+        data: {
+          workspaceId,
+          operationId,
+          actorId,
+          fingerprint,
+          result: denied,
+        },
+      });
+      return denied;
+    }
+    if (error || !adapter?.canWrite(active.role)) {
       const result: SyncResult = {
         operationId,
         status: "rejected",
@@ -167,10 +209,6 @@ export class SyncService {
       });
       return result;
     }
-    const current = await tx.syncEvent.findFirst({
-      where: { workspaceId, aggregateId },
-      orderBy: { version: "desc" },
-    });
     const result: SyncResult = {
       operationId,
       status: "conflict",

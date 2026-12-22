@@ -92,6 +92,8 @@ model Workspace {
 }
 
 model WorkspaceMember {
+  membershipId String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  minCursor BigInt @default(0)
   workspaceId String        @db.Uuid
   userId      String        @db.Uuid
   role        WorkspaceRole

@@ -1,14 +1,23 @@
 import { createContext } from "react";
-import { Grants, valid, scope } from "@mise/sync";
-import { accessSchema, protocol, type Access } from "@mise/validation";
+import { Grants, LocalStore, valid, scope, syncQuery } from "@mise/sync";
+import {
+  sharedAccessSchema,
+  sharedProtocol,
+  pageSchema,
+  type Access,
+} from "@mise/validation";
 import { ApiError, request, restore, type SessionState } from "./session";
 
 // Carries the existing Account cancellation signal to private, deferred views.
 export const AuthorizationLifetime = createContext<AbortSignal | null>(null);
 export const grants = new Grants();
 export const gateKey = "mise-access-v2";
-export type Denial = "auth" | "forbidden" | "missing" | "closing";
-type Cached = Access & { generation?: string; continuity?: string | null };
+export type Denial = "auth" | "forbidden" | "missing" | "closing" | "upgrade";
+type Cached = Access & {
+  validatedAt?: number;
+  generation?: string;
+  continuity?: string | null;
+};
 export const channel =
   typeof BroadcastChannel === "function" ? new BroadcastChannel(gateKey) : null;
 const marker = () => localStorage.getItem(gateKey);
@@ -39,15 +48,64 @@ export async function authenticate(path: string, body: unknown) {
     }
   });
 }
+export function validated(a: Access) {
+  const validatedAt = Date.now();
+  const grantExpiresAt =
+    a.workspace.role === "OWNER"
+      ? a.expiresAt
+      : new Date(
+          Math.min(
+            Date.parse(a.expiresAt),
+            Date.parse(a.grantExpiresAt),
+            validatedAt + 86400000,
+          ),
+        ).toISOString();
+  return { ...a, validatedAt, grantExpiresAt };
+}
+const storedSchema = sharedAccessSchema.strip();
+function memberTimeValid(account: Cached) {
+  if (account.workspace.role !== "MEMBER") return true;
+  const now = Date.now();
+  return (
+    !!account.validatedAt &&
+    now >= account.validatedAt - 60000 &&
+    now < account.validatedAt + 86400000 &&
+    now < Date.parse(account.grantExpiresAt) &&
+    now < Date.parse(account.expiresAt)
+  );
+}
 export function allowed(account: Cached) {
   return (
     valid(account) &&
+    account.protocol === sharedProtocol &&
+    !!account.validatedAt &&
+    memberTimeValid(account) &&
     account.continuity === continuity() &&
     !!account.generation &&
     marker() === account.generation
   );
 }
-export function block(reason: Denial | "signed-out") {
+// Recheck local publication after suspension without initiating a login or
+// requiring the network. A later grant for the same user is not continuity.
+export function stillPublished(account: Cached) {
+  return grants.transaction("r", grants.access, async () => {
+    const active: Cached | undefined = await grants.access.get("active");
+    return (
+      !!active &&
+      storedSchema.safeParse(active).success &&
+      !(await grants.access.get("closing")) &&
+      !!active.continuity &&
+      active.generation === account.generation &&
+      active.context === account.context &&
+      scope(active) === scope(account) &&
+      allowed(active) &&
+      allowed(account)
+    );
+  });
+}
+export function block(
+  reason: Denial | "signed-out" | "checking" | "grant-expired",
+) {
   // Revoke independently in both stores. The localStorage marker carries no identity.
   try {
     localStorage.setItem(gateKey, reason);
@@ -75,6 +133,47 @@ export async function invalidate(reason: Denial | "signed-out") {
     });
   }
 }
+// Prepare the owner's existing database before publishing a grant. A crash
+// between databases leaves the generation blocked. Each step is repeatable.
+async function prepareOwner(a: Access, signal: AbortSignal, check: () => void) {
+  if (a.workspace.role !== "OWNER") return;
+  const db = new LocalStore(a);
+  const id = a.workspace.membershipId;
+  try {
+    await navigator.locks.request(db.name, { signal }, async () => {
+      check();
+      const previous = await db.meta.get("owner");
+      if (previous === id) return;
+      const pending = await db.outbox.count();
+      const refresh = previous !== undefined || pending > 0;
+      check();
+      const page = refresh
+        ? pageSchema.parse(
+            await request(
+              "/sync/bootstrap?" + syncQuery(a),
+              undefined,
+              signal,
+              a.context,
+            ),
+          )
+        : null;
+      check();
+      if (page?.hasMore) throw new Error("incomplete");
+      await db.transaction("rw", db.tables, async () => {
+        check();
+        if (page) await db.applyPage(page, true, signal);
+        if (await db.outbox.where("state").equals("pending").count())
+          await db.meta.put(id, "review");
+        else await db.meta.delete("review");
+        await db.meta.put(id, "owner");
+        check();
+      });
+    });
+  } finally {
+    db.close();
+  }
+}
+
 export async function loadAccess(
   signal: AbortSignal,
   manual: boolean,
@@ -85,8 +184,8 @@ export async function loadAccess(
     if (
       cached?.continuity &&
       cached.context &&
-      cached.protocol === protocol &&
-      accessSchema.safeParse(cached).success &&
+      cached.protocol === sharedProtocol &&
+      storedSchema.safeParse(cached).success &&
       allowed(cached) &&
       !(await grants.access.get("closing"))
     )
@@ -127,11 +226,39 @@ export async function loadAccess(
         localStorage.setItem(gateKey, "signed-out");
         initial = "signed-out";
       }
+      if (
+        !manual &&
+        cached &&
+        storedSchema.safeParse(cached).success &&
+        cached.continuity &&
+        allowed(cached) &&
+        !closing
+      )
+        return { ...cached, kind: "active" };
+      const updating = !!cached && cached.protocol !== sharedProtocol;
+      // Once expiry or a clock rollback has been observed, a restart must
+      // not revive that generation even if the wall clock changes again.
+      const sharedExpired =
+        initial === "grant-expired" ||
+        (!!cached && !updating && !memberTimeValid(cached));
+      if (sharedExpired && cached?.generation === initial) {
+        block("grant-expired");
+        initial = "grant-expired";
+      }
+      if (!manual && initial === "upgrade") throw new Error("upgrade");
       if (!manual && initial?.startsWith("login-")) throw new Error("auth");
       if (!manual && (initial === "forbidden" || initial === "missing"))
         throw new Error(initial);
       if (!navigator.onLine) {
-        throw new Error(cached && !valid(cached) ? "expired" : "offline");
+        throw new Error(
+          updating
+            ? "update"
+            : sharedExpired
+              ? "grantExpired"
+              : cached && !valid(cached)
+                ? "expired"
+                : "offline",
+        );
       }
       // After an identity change a transient response must leave the old view
       // blocked until explicit recovery, even when a new cookie is present.
@@ -148,9 +275,15 @@ export async function loadAccess(
         coldStart,
       );
       check();
+      if (result.kind === "unavailable" && (updating || sharedExpired))
+        throw new Error(updating ? "validationUnavailable" : "grantExpired");
       if (result.kind !== "active") return result;
       if (initial === "auth" && !manual) throw new Error("auth");
-      if (!valid(result) || result.protocol !== protocol || !result.context) {
+      if (
+        !valid(result) ||
+        result.protocol !== sharedProtocol ||
+        !result.context
+      ) {
         localStorage.setItem(gateKey, "blocked");
         await grants.access.delete("active");
         throw new Error(valid(result) ? "upgrade" : "expired");
@@ -165,11 +298,25 @@ export async function loadAccess(
         localStorage.setItem(gateKey, "checking");
         initial = "checking";
       }
-      const grant = { ...result, generation, continuity: stamp };
+      const grant = {
+        ...validated(result),
+        kind: "active" as const,
+        generation,
+        continuity: stamp,
+      };
+      await prepareOwner(grant, signal, check);
+      check();
       await grants.access.put(grant, "active");
       check();
       if (generation) localStorage.setItem(gateKey, generation);
-      return grant;
+      return {
+        ...grant,
+        changedKitchen:
+          !!cached &&
+          storedSchema.safeParse(cached).success &&
+          cached.user.id === grant.user.id &&
+          scope(cached) !== scope(grant),
+      };
     },
   );
 }

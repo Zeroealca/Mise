@@ -44,7 +44,11 @@ test(
           assert.ok(r.ok(), String(r.status()));
         };
         const access = async () =>
-          (await c.request.get(url + "/api/workspaces/access")).json();
+          (
+            await c.request.get(url + "/api/workspaces/access", {
+              headers: { "x-mise-sync": "3" },
+            })
+          ).json();
         await register("Ana");
         const a = await access();
         assert.ok(
@@ -167,7 +171,11 @@ test(
         await p.getByText("Cerrar sesión").click();
         await p.getByRole("heading", { name: "Iniciar sesión" }).waitFor();
         assert.equal(
-          (await c.request.get(url + "/api/workspaces/access")).status(),
+          (
+            await c.request.get(url + "/api/workspaces/access", {
+              headers: { "x-mise-sync": "3" },
+            })
+          ).status(),
           401,
         );
         if (warm) {
@@ -184,6 +192,9 @@ test(
           await peer.getByText("Hola, Ana").waitFor({ timeout: 5000 });
           await p.getByText(/Private-A/).waitFor();
         }
+        // The final sign-in can still be revalidating. Drain the intercepted
+        // requests before closing their API context, without hiding failures.
+        await p.unrouteAll({ behavior: "wait" });
         await c.close();
       }
     } finally {

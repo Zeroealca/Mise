@@ -1,17 +1,28 @@
 /// <reference types="vite-plugin-pwa/client" />
-import { registerSW } from "virtual:pwa-register";
-import { scope, storageMessage, type LocalStore } from "@mise/sync";
+import { prepareShell, updateNotice } from "./updates";
+import { deadline, scope, storageMessage, type LocalStore } from "@mise/sync";
 import {
   AuthorizationLifetime,
+  block,
   channel,
   gateKey,
   invalidate,
   loadAccess,
+  stillPublished,
   allowed,
   type Denial,
 } from "./access";
 import { SyncPanel } from "./sync-panel";
-import { StrictMode, useRef, useEffect, useState, lazy, Suspense } from "react";
+import {
+  StrictMode,
+  useLayoutEffect,
+  useRef,
+  useEffect,
+  useState,
+  lazy,
+  Suspense,
+} from "react";
+import { createPortal, flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, useLocation } from "react-router";
 import "./styles.css";
@@ -22,50 +33,21 @@ const AuthForm = lazy(async () => ({
   default: (await import("./auth-form")).AuthForm,
 }));
 
-let reloading = false;
-function reloadOnce() {
-  if (reloading) return;
-  reloading = true;
-  location.reload();
-}
-async function activateUpdate() {
-  const registration = await navigator.serviceWorker.getRegistration();
-  const worker = registration?.waiting ?? registration?.installing;
-  if (!worker) {
-    if (registration?.active) reloadOnce();
-    return;
-  }
-  // A waiting worker can be classified as external after a navigation.
-  // Observe native activation too, without depending on Workbox event flags.
-  const activated = () => {
-    if (worker.state === "activated") reloadOnce();
-  };
-  worker.addEventListener("statechange", activated);
-  navigator.serviceWorker.addEventListener("controllerchange", reloadOnce, {
-    once: true,
-  });
-  worker.postMessage({ type: "SKIP_WAITING" });
-  activated();
-}
-registerSW({
-  onNeedReload: reloadOnce,
-  onNeedRefresh() {
-    if (
-      confirm(
-        "Hay una nueva versión de Mise. Los cambios guardados se conservarán. ¿Actualizar ahora?",
-      )
-    )
-      void activateUpdate();
-  },
-});
 const messages: Record<string, string> = {
+  validationUnavailable:
+    "No se pudo validar la actualización. Comprueba la conexión y reintenta en unos minutos. Tus cambios se conservan.",
+  update:
+    "Conéctate para completar la actualización de Mise. Tus datos y cambios guardados se conservan.",
+  grantExpired:
+    "El acceso sin conexión a la cocina compartida venció. Conéctate para verificar tu acceso. Tus cambios se conservan.",
+  invalid: "No se pudo verificar la solicitud. Reintenta sin borrar tus datos.",
   closing:
     "Acceso local bloqueado. Conéctate para terminar de cerrar la sesión.",
   auth: "Sesión que requiere autenticación. Vuelve a iniciar sesión.",
   forbidden: "Acceso prohibido. Revisa los permisos del espacio.",
   missing: "El espacio no está disponible o ya no tienes acceso.",
   upgrade:
-    "Actualiza Mise para seguir sincronizando. Se conservaron los cambios.",
+    "Actualiza Mise para seguir sincronizando. Guarda tus ediciones, cierra todas las pestañas de Mise y vuelve a abrirla. Se conservaron los cambios.",
   offline: "Sin conexión. El primer acceso requiere conexión.",
   expired:
     "Tu sesión venció. Vuelve a iniciar sesión para acceder a tus datos.",
@@ -79,10 +61,26 @@ function Account() {
   const stop = useRef<() => void>(() => {});
   const manual = useRef(false);
   const current = useRef<AbortController | null>(null);
+  // React owns the portal children. Only the portal host changes parents.
+  // Detaching it also removes uncontrolled form fields from the document.
+  const [host] = useState(() => document.createElement("div"));
+  const outlet = useRef<HTMLElement>(null);
+  const suspended = useRef(false);
+  const restoration = useRef(0);
+  useLayoutEffect(() => {
+    if (state.kind !== "active" || suspended.current) return;
+    outlet.current?.prepend(host);
+    return () => host.remove();
+  }, [host, lifetime, state.kind, pathname]);
   function hide() {
+    restoration.current++;
     current.current?.abort();
     stop.current();
-    setState({ kind: "loading" });
+    // Remove inputs, dialogs and deferred views in this event, before a
+    // mutation observer or the back/forward cache can snapshot the old DOM.
+    const clear = () => setState({ kind: "loading" });
+    if (state.kind === "active") flushSync(clear);
+    else clear();
   }
   function refresh() {
     hide();
@@ -95,6 +93,8 @@ function Account() {
     setState({ kind: "unavailable" });
   }
   async function deny(reason: Denial) {
+    // Transport incompatibility does not revoke another tab's local grant.
+    if (reason === "upgrade") return fail(reason);
     hide();
     try {
       await invalidate(reason);
@@ -120,6 +120,16 @@ function Account() {
     const allowRetry = manual.current;
     manual.current = false;
     void loadAccess(signal, allowRetry)
+      .catch((error) => {
+        // A grant can change between discovery and the owner recovery snapshot.
+        if (
+          error instanceof ApiError &&
+          error.status === 409 &&
+          !signal.aborted
+        )
+          return loadAccess(signal, true);
+        throw error;
+      })
       .then((result) => {
         if (signal.aborted) return;
 
@@ -136,7 +146,20 @@ function Account() {
       .catch((e) => {
         if (signal.aborted) return;
         if (e instanceof ApiError) {
-          void deny(e.status === 403 ? "forbidden" : "missing");
+          if (e.status === 400) return fail("invalid");
+          if (e.status === 409)
+            return fail(
+              "Cambió tu acceso a la cocina. Vuelve a verificarlo para continuar.",
+            );
+          if (e.status >= 500 || e.status === 429)
+            return fail("Servidor temporalmente no disponible");
+          void deny(
+            e.status === 426
+              ? "upgrade"
+              : e.status === 403
+                ? "forbidden"
+                : "missing",
+          );
           return;
         }
         if (e instanceof Error && e.name === "AbortError") {
@@ -146,7 +169,10 @@ function Account() {
         fail(
           e instanceof Error && Object.hasOwn(messages, e.message)
             ? e.message
-            : storageMessage(e),
+            : e instanceof TypeError ||
+                (e instanceof DOMException && e.name === "TimeoutError")
+              ? "Servidor temporalmente no disponible"
+              : storageMessage(e),
         );
       });
     return () => controller.abort();
@@ -184,9 +210,58 @@ function Account() {
         fail(storageMessage(e));
       }
     };
-    const leave = () => hide();
+    let profileTrigger: HTMLElement | null = null;
+    const leave = (e: PageTransitionEvent) => {
+      if (!e.persisted) return hide();
+      restoration.current++;
+      suspended.current = true;
+      const profile = host.querySelector<HTMLDialogElement>(
+        'dialog[aria-labelledby="profile-title"][open]',
+      );
+      profileTrigger = null;
+      if (profile) {
+        profile.close();
+        profileTrigger = host.querySelector<HTMLElement>(".avatar");
+      }
+      host.remove();
+      resume();
+    };
     const show = (e: PageTransitionEvent) => {
-      if (e.persisted) refresh();
+      if (!e.persisted) return;
+      if (state.kind !== "active") {
+        suspended.current = false;
+        refresh();
+        return;
+      }
+      const attempt = ++restoration.current;
+      const signal = current.current?.signal;
+      // A pageshow on its own must not reset an editor. Keep a parked
+      // portal outside the document until its original grant is verified.
+      const parked = !host.isConnected;
+      suspended.current = false;
+      try {
+        if (!allowed(state)) return refresh();
+      } catch (error) {
+        return fail(storageMessage(error));
+      }
+      void stillPublished(state)
+        .then((ok) => {
+          if (attempt !== restoration.current || signal?.aborted) return;
+          if (!ok || !allowed(state)) return refresh();
+          if (parked) {
+            outlet.current?.prepend(host);
+            if (
+              document.activeElement === document.body &&
+              profileTrigger?.isConnected
+            )
+              profileTrigger.focus({ preventScroll: true });
+            profileTrigger = null;
+          }
+        })
+        .catch((error) => {
+          if (attempt === restoration.current && !signal?.aborted)
+            fail(storageMessage(error));
+        });
     };
     window.cookieStore?.addEventListener("change", resume);
     window.addEventListener("focus", resume);
@@ -200,10 +275,7 @@ function Account() {
       state.kind === "active"
         ? setTimeout(
             refresh,
-            Math.min(
-              2147483647,
-              Math.max(0, Date.parse(state.expiresAt) - Date.now()),
-            ),
+            Math.min(2147483647, Math.max(0, deadline(state) - Date.now())),
           )
         : undefined;
     return () => {
@@ -240,25 +312,37 @@ function Account() {
   if (redirect) return <Navigate replace to={redirect} />;
   if (state.kind === "active")
     return (
-      <section>
-        <AuthorizationLifetime.Provider value={lifetime}>
-          <SyncPanel
-            key={scope(state)}
-            account={state}
-            logout={logout}
-            stop={stop}
-            onChange={() => {
-              hide();
-              try {
-                if (allowed(state)) localStorage.setItem(gateKey, "checking");
-                refresh();
-              } catch (e) {
-                fail(storageMessage(e));
-              }
-            }}
-            onInvalid={deny}
-          />
-        </AuthorizationLifetime.Provider>
+      <section ref={outlet}>
+        {createPortal(
+          <AuthorizationLifetime.Provider value={lifetime}>
+            <SyncPanel
+              key={scope(state) + state.context}
+              onRenew={(fresh) => {
+                if (lifetime && !lifetime.aborted && allowed(state))
+                  setState((old) =>
+                    old === state ? { ...state, ...fresh } : old,
+                  );
+              }}
+              changedKitchen={!!state.changedKitchen}
+              account={state}
+              logout={logout}
+              stop={stop}
+              onChange={() => {
+                hide();
+                try {
+                  if (allowed(state)) {
+                    block("checking");
+                  }
+                  refresh();
+                } catch (e) {
+                  fail(storageMessage(e));
+                }
+              }}
+              onInvalid={deny}
+            />
+          </AuthorizationLifetime.Provider>,
+          host,
+        )}
         {message && <p role="alert">{message}</p>}
       </section>
     );
@@ -302,13 +386,24 @@ function LoadingAccess() {
   return (
     <p role="status">
       {slow
-        ? "El servidor puede estar iniciándose. Espera hasta dos minutos…"
+        ? "El servidor puede estar iniciándose. Espera hasta dos minutos. Si sigue esperando, guarda tus ediciones y cierra las otras pestañas de Mise."
         : "Comprobando sesión…"}
     </p>
   );
 }
 
 function Welcome() {
+  const [ready, setReady] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    void prepareShell(
+      () => {
+        setWaiting(false);
+        setReady(true);
+      },
+      () => setWaiting(true),
+    );
+  }, []);
   return (
     <main className="grid min-h-dvh content-center justify-items-center  p-6 text-center ">
       <svg
@@ -326,7 +421,8 @@ function Welcome() {
       <h1 className="font-serif text-6xl tracking-tight">Mise</h1>
       <p className="mt-3 text-lg">Todo en su lugar</p>
       <div className="mt-7 w-full max-w-sm rounded-3xl p-6 text-left entry wrap-anywhere">
-        <Account />
+        {waiting && <p role="status">{updateNotice}</p>}
+        {ready ? <Account /> : !waiting && <LoadingAccess />}
       </div>
     </main>
   );

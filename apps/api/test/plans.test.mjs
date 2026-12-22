@@ -16,7 +16,7 @@ import {
 } from "@mise/validation";
 import { LocalStore } from "../../../packages/sync/dist/index.js";
 import { PrismaService } from "../dist/database/prisma.module.js";
-import { SyncService } from "../dist/sync/sync.service.js";
+import { FixtureSync } from "./scoped-sync.mjs";
 const uuid = () => crypto.randomUUID();
 const seed = (n) => () =>
   (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 2 ** 32;
@@ -222,7 +222,7 @@ test(
   { skip: !process.env.TEST_DATABASE_URL },
   async (t) => {
     const db = new PrismaService(),
-      sync = new SyncService(db);
+      sync = new FixtureSync(db);
     t.after(() => db.$disconnect());
     async function owner() {
       const { id } = await db.user.create({
@@ -325,7 +325,7 @@ test(
   { skip: !process.env.TEST_DATABASE_URL },
   async (t) => {
     const db = new PrismaService(),
-      sync = new SyncService(db);
+      sync = new FixtureSync(db);
     t.after(() => db.$disconnect());
     const user = await db.user.create({
       data: { name: "F4.1", email: uuid() + "@example.org" },
@@ -540,7 +540,7 @@ test(
     const s = source(),
       p = make(free, [s]),
       id = uuid();
-    const service = new SyncService(db);
+    const service = new FixtureSync(db);
     const saved = await service.push(u, w, [
       op("ingredient", ingredientId, {
         name: "Harina",
@@ -668,7 +668,7 @@ test("F5 consolidation benchmark", () => {
 });
 test("F5 portable backup, historical sources, invalid data and atomic rollback", async (t) => {
   const db = new LocalStore({
-    workspace: { id: uuid() },
+    workspace: { id: uuid(), role: "OWNER" },
     user: { id: uuid() },
   });
   t.after(() => db.delete());
@@ -722,7 +722,7 @@ test(
   { skip: !process.env.TEST_DATABASE_URL },
   async (t) => {
     const db = new PrismaService(),
-      sync = new SyncService(db);
+      sync = new FixtureSync(db);
     t.after(() => db.$disconnect());
     const { id: u } = await db.user.create({
       data: { name: "F5", email: uuid() + "@example.org" },
@@ -827,5 +827,63 @@ test(
     const restore = { ...op("shopping", manualId, manual, 2), type: "restore" };
     assert.equal((await push(restore))[0].status, "applied");
     assert.equal((await state()).row.data.bought, "500");
+    await t.test(
+      "F8 member snapshots, drafts and edits across all four adapters",
+      async () => {
+        const draft = op("recipe", uuid(), {
+          ...recipe,
+          steps: [],
+          ingredients: [],
+        });
+        assert.equal((await push(draft))[0].status, "applied");
+        const guest = await db.user.create({
+          data: { name: "F8", email: uuid() + "@example.org" },
+        });
+        const { membershipId } = await db.workspaceMember.create({
+          data: { workspaceId: w, userId: guest.id, role: "MEMBER" },
+        });
+        const scope = { membershipId };
+        const bootstrap = await sync.read(guest.id, w, undefined, scope);
+        assert.deepEqual(bootstrap, await sync.read(u, w));
+        assert.deepEqual(
+          bootstrap.records.find((r) => r.aggregateId === planId).payload
+            .snapshots,
+          p.snapshots,
+        );
+        const results = await sync.push(
+          guest.id,
+          w,
+          [
+            op(
+              "ingredient",
+              ingredientId,
+              { name: "Trigo", normalizedName: "trigo" },
+              1,
+            ),
+            op("recipe", s.recipeId, { ...recipe, name: "Pan" }, 1),
+            op("plan", planId, { ...p, name: "Semana" }, 1),
+            op("shopping", id, { ...row, excluded: true, bought: "1/2" }, 3),
+          ],
+          scope,
+        );
+        assert.deepEqual(
+          results.map((r) => r.status),
+          Array(4).fill("applied"),
+        );
+        const del = op("recipe", draft.aggregateId, null, 1);
+        assert.equal(
+          (await sync.push(guest.id, w, [del], scope))[0].status,
+          "applied",
+        );
+        const restoreDraft = {
+          ...op("recipe", draft.aggregateId, draft.payload, 2),
+          type: "restore",
+        };
+        assert.equal(
+          (await sync.push(guest.id, w, [restoreDraft], scope))[0].status,
+          "applied",
+        );
+      },
+    );
   },
 );

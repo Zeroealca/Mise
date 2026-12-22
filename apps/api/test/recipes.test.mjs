@@ -13,7 +13,7 @@ import {
 } from "@mise/validation";
 import { LocalStore } from "../../../packages/sync/dist/index.js";
 import { PrismaService } from "../dist/database/prisma.module.js";
-import { SyncService } from "../dist/sync/sync.service.js";
+import { FixtureSync } from "./scoped-sync.mjs";
 const uuid = () => crypto.randomUUID();
 const salt = { name: "Sal", normalizedName: "sal" };
 const ingredientId = uuid();
@@ -160,7 +160,7 @@ test(
   { skip: !process.env.TEST_DATABASE_URL },
   async (t) => {
     const db = new PrismaService(),
-      sync = new SyncService(db);
+      sync = new FixtureSync(db);
     t.after(() => db.$disconnect());
     async function owner() {
       const { id } = await db.user.create({

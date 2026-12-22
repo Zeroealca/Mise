@@ -40,6 +40,7 @@ export function AppShell({
   go,
   name,
   workspace,
+  shared,
   status,
   pending,
   actions,
@@ -49,6 +50,7 @@ export function AppShell({
   go: (visit: Visit) => void;
   name: string;
   workspace: string;
+  shared: boolean;
   status: string;
   pending: number | null;
   actions: ReactNode;
@@ -135,7 +137,8 @@ export function AppShell({
           <p>
             <strong>{name}</strong>
             <br />
-            Tu espacio personal · <span>{workspace}</span>
+            {shared ? "Cocina compartida" : "Tu espacio personal"} ·{" "}
+            <span>{workspace}</span>
           </p>
           <label>
             Apariencia
