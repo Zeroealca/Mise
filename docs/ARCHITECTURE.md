@@ -91,7 +91,7 @@ La operación de formato 1 incluye entity, aggregateId, operationId, baseVersion
 
 Los agregados futuros deben encapsular las relaciones que se confirman juntas, con reglas de autorización y validación en servidor. Por ejemplo, una receta y sus hijos podrán viajar como una sola operación y una entrada independiente como otra. Un cambio compuesto debe validarse como unidad y escribirse bajo la misma transacción y recibo. No basta agrupar operaciones independientes en un lote para obtener atomicidad de negocio. No se adelantan las tablas ni los servicios de producto. El bootstrap completo y la retención siguen sujetos al plan de compactación del informe de auditoría.
 
-La activación aprobada del worker envía SKIP_WAITING y observa tanto statechange como controllerchange. Una guarda impide recargas duplicadas junto al callback de Workbox. En navegadores que no anuncien la recuperación de red se dispone de «Sincronizar ahora» y «Reintentar». La prueba de Firefox emplea esta ruta manual.
+La estrategia histórica de activación inmediata queda sustituida por la activación natural de F8.1E. En navegadores que no anuncien la recuperación de red se dispone de «Sincronizar ahora» y «Reintentar». La prueba de Firefox emplea esta ruta manual.
 
 ## Estabilización F2.2
 
@@ -232,3 +232,54 @@ Hoy utiliza la consulta reactiva del planificador sobre remote, drafts y outbox.
 Esta sección actualiza las previsiones de F1 y F7.0. [Implementación y evidencia](F7.1.md) y [configuración por entorno](DEPLOYMENT-PLAN.md). La SPA consulta /api en su propio origen. En desarrollo Vite mantiene su proxy local. En producción la función Node de Vercel reenvía solo las cabeceras previstas y autentica el salto a Render. El servidor ignora la cadena X-Forwarded-For y solo acepta la IP validada junto con la clave de salto. Health verifica proceso. El guard sigue comprobando identidad antes de acceder a membresías o datos.
 
 El callback Google vincula la sesión emitida a correo normalizado y sujeto del proveedor. Se rechazan sesiones antiguas sin esa procedencia. La configuración de la lista se carga al iniciar la API. Tras aplicar un cambio y reiniciar, el siguiente control remoto rechaza al usuario retirado. Una concesión offline válida puede usarse hasta su vencimiento si todavía desconoce la revocación. La denegación conocida invalida el acceso local sin eliminar la cola. No hubo cambios en Dexie, protocolo, formato, recibos ni fechas de caducidad.
+
+## F8.1A · Autorización de una sola cocina activa
+
+[Implementación local y evidencias](F8.1A.md). Cada cuenta conserva su cocina original con personalOwnerId y OWNER. La existencia de una única relación MEMBER válida sustituye temporalmente el acceso a la original. Al incorporarse se captura minCursor del destino y rota membershipId de la original. La baja elimina la relación externa y el reingreso genera un ámbito nuevo. La pertenencia a una original inactiva no concede acceso al contenido ni a sus recibos.
+
+El guard autentica la sesión y el [resolvedor](../apps/api/src/workspaces/active.ts) verifica su vigencia y la cocina en la transacción de datos. Todas las escrituras culinarias siguen pasando por SyncService. Bloquear cocinas por UUID ascendente, luego membresías por cocina y usuario y finalmente la sesión. Toda transición futura debe respetar el orden y revalidar tras esperar. Leer bajo bloqueo compartido y escribir bajo bloqueo exclusivo. El CLI simula con una instantánea de solo lectura.
+
+Protocolo 3 usa X-Mise-Sync, X-Mise-Context y membershipId junto a workspaceId. Mantiene formato 1 y el cursor del propietario. El 2 se admite temporalmente solo para la original activa. La PWA sigue en 2 y LocalStore v4. Antes de invitar se requiere actualizarla, revalidar online, adaptar mise-access y retirar el protocolo antiguo. Esta fase no se despliega de forma independiente.
+
+## F8.1B · Cliente de protocolo 3 y continuidad local
+
+[Implementación y evidencia local](F8.1B.md). Esta sección sustituye las reglas de acceso de cliente de F2 y F8.1A donde difieran. El primer montaje tras pasar de protocolo 2 a 3 requiere validación online. Las actualizaciones posteriores del shell conservan el acceso local válido. El cliente usa exclusivamente protocolo 3 y operaciones de formato 1. La compatibilidad 2 del servidor continúa limitada al OWNER original activo hasta el corte coordinado.
+
+- **Acceso.** mise-access v3 conserva active y closing. El cliente exige continuidad, generación publicada, identidad y contexto, rol, cocina, UUID de autorización y plazos válidos. Se conserva el nombre histórico mise-access-v2 del bloqueo y de la señal compartida entre versiones. Solo se guarda una generación opaca o un estado de bloqueo en localStorage.
+- **Datos.** LocalStore v4 mantiene la original en `mise:<userId>:<workspaceId>`. La autorización OWNER se registra en meta.owner. MEMBER usa `mise:<userId>:<workspaceId>:<membershipId>`. Cada editor y turno verifica el ámbito. Ningún proceso recorre otras bases para enviarlas o limpiarlas.
+- **Cambio.** Una autorización distinta invalida la generación y desmonta los componentes privados. Antes de publicar un OWNER rotado se actualizan registros remotos, cursor y marcas de recuperación en una sola transacción de su base. meta.review suspende los envíos hasta una decisión explícita. La publicación en mise-access y luego en localStorage se puede repetir tras una interrupción. Una incorporación MEMBER nueva comienza en otra base.
+- **Plazos.** OWNER conserva expiresAt. MEMBER queda limitado por la sesión, grantExpiresAt y 24 h desde la validación. El vencimiento observado o un retroceso de reloj superior a un minuto respecto de la validación bloquean la generación hasta verificar de nuevo. Solo un acceso online aceptado puede renovar la concesión.
+- **Privacidad.** Ambas funciones pueden editar contenido e imprimir. El respaldo JSON administrativo exige OWNER. Las bases suspendidas permanecen en el perfil sin purga ni recuperación compartida. El dispositivo no es una frontera de seguridad frente a quien controla su almacenamiento.
+
+No hay invitaciones, administración de miembros, cambio voluntario de cocina, sondeo periódico ni compactación. La publicación y la retirada del contrato antiguo requieren decisión separada.
+
+## F8.1C · Revisión y continuidad de la autorización
+
+[Correcciones y pruebas locales](F8.1C.md). Se mantienen los protocolos, el esquema SQL y ambos esquemas IndexedDB. Los términos siguientes precisan las garantías de F8.1A/B.
+
+- La decisión OWNER se vincula en memoria al ámbito, sesión, generación, outbox completa por secuencia y versiones observadas de los agregados y referencias de dominio. Incluye cadenas y resultados individuales. La comparación y eliminación de review se serializan en una transacción de meta, remote y outbox. Una decisión caducada no abre el envío. Después de una confirmación válida se permiten nuevas ediciones. El motor revalida antes de enviar y conserva las bases originales. Los cambios aún desconocidos se resuelven por versión en PostgreSQL.
+- En pagehide persistido se desconecta del documento el contenedor del portal privado. React conserva el editor en memoria mientras siga autorizado. pageshow verifica la concesión local publicada, el contexto, la generación, la cookie, los plazos y la ausencia de cierre. Una invalidación desmonta el editor y cancela la restauración. La impresión se cancela al salir. No se serializan formularios ni se presupone que el navegador conservará el proceso.
+- Para MEMBER son visibles la última versión activa y las bajas posteriores a minCursor. El pull comienza como mínimo en esa frontera, sin incluir el propio evento del límite. Una baja oculta no se materializa como conflicto ni admite restauración en esa alta. Su respuesta es rejected con reason forbidden y record null. La repetición exige actor y huella vigentes. Para un recibo anterior que contiene una baja se comprueba el cursor de esa revisión exacta. OWNER mantiene sus permisos y la recuperación de acuses. Los snapshots funcionales del plan autorizado se conservan.
+- La transacción completa admite dos reintentos por P2034 o P2010 con SQLSTATE 40P01 o 40001, incluido el formato de PrismaPg. Cada intento vuelve a resolver permisos bajo los bloqueos originales. Los callbacks no deben publicar efectos fuera de la transacción. Un commit ambiguo no habilita este reintento.
+
+## F8.1D · Contrato privado vigente en local
+
+Esta sección sustituye la coexistencia de transportes de F8.1A–C. Tras autenticar, las rutas de cocina exigen exactamente una cabecera X-Mise-Sync con valor 3. La ausencia, duplicación o incompatibilidad da 426 antes de resolver la cocina. GET /api/workspaces/access descubre la cocina activa y el contexto sin exigir el alta de antemano. Las antiguas consultas de lista, personal y por id se retiran (404 en 3). Bootstrap, pull y push validan también el contexto de la sesión y el par workspaceId y membershipId dentro del ámbito autorizado. La importación local comprueba propiedad activa y pasa el alta resuelta en la misma transacción. La huella de OWNER sigue siendo compatible con operaciones históricas. No hay conversión del formato 1, DDL nuevo ni cambio de versión de IndexedDB.
+
+La primera publicación de acceso 3 sobre una instalación 2 sigue requiriendo red. Un 426 detiene el motor y conserva la sesión y la cola. Una edición abierta puede guardarse antes de mostrar el bloqueo de actualización. Desde F8.1E se debe guardar y cerrar todas las ventanas para completar la activación natural. Al suspender el portal se cierra Mi cuenta. Solo se recupera el foco en el mismo host después de validar la generación. Véanse [ensayos y límites](F8.1D.md).
+
+Antes de emitir un lote OWNER no vacío, el motor relee conjuntamente owner y review en la base local. Exige que el alta siga coincidiendo y que no haya revisión pendiente. Revalida la autorización local después de esa lectura. El servidor sigue comprobando el alta dentro de la transacción ante cualquier rotación posterior.
+
+Si el turno de sincronización de OWNER empieza con revisión pendiente y esta se libera durante la validación, la respuesta iniciada antes del consentimiento no habilita el envío. El motor vuelve a pedir acceso en un turno nuevo antes de construir el lote.
+
+## F8.1E · Actualización de la PWA
+
+[Implementación y pruebas locales](F8.1E.md). El registro nativo de sw.js y el worker de injectManifest sustituyen la activación por mensaje y la recarga. La instalación incluye la descarga del conjunto de recursos de la aplicación con Cache.addAll dentro de install.waitUntil. Se comprueba la integridad de los archivos del build mediante Fetch. Un fallo rechaza la instalación. La caché de Mise se identifica por el manifiesto. Las cachés previas de ese prefijo se retiran en activate. Solo se sirven recursos enumerados y la navegación de la aplicación. API y health no participan.
+
+El worker nunca adelanta la activación, tampoco para la ventana que la pide. Mientras haya clientes controlados por la versión anterior se permite guardar y seguir usando esa versión dentro de la autorización vigente. El navegador puede activar al desaparecer el último cliente anterior. clients.claim no solicita recarga. Una primera instalación puede activarse directamente.
+
+La generación de acceso es independiente del controlador. Antes de montar Account, si la marca de sesión corresponde al formato de generación y mise-access sigue en la versión nativa 20, se pide por MessageChannel la conformidad del worker activo. Solo responde favorablemente cuando la única ventana visible para clients.matchAll, incluidas las no controladas, es la solicitante. Sin confirmación se muestra un aviso neutro. Guardar, cerrar todas las ventanas y abrir una sola permite reintentar. Esta comprobación complementa la activación natural y no es un bloqueo atómico. Después siguen vigentes la validación online inicial, la revisión explícita y las invalidaciones de identidad habituales.
+
+## Cierre técnico local de F8.1 · V1
+
+**APROBADO CON OBSERVACIONES NO BLOQUEANTES**. [Verificación independiente](VERIFY-F8.1E.md) de V81D-01, V81D-02 y V81D-03 completada. Sin publicación ni despliegue. El [seguimiento de F8.4](ROADMAP.md) incluye VE-01 como requisito previo a producción y VE-02.
