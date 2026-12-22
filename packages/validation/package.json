@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./import": "./dist/import.js",
+    "./sharing": "./dist/sharing.js",
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"

@@ -61,6 +61,8 @@ export async function createServer() {
           delete req.headers[name];
       }
     }
+    // Always overwrite untrusted client input, even in local development.
+    req.headers["x-mise-ip"] = ip;
     if (/^\/api\/sync\//i.test(path)) {
       if (Date.now() >= until) {
         counts.clear();
@@ -87,7 +89,6 @@ export async function createServer() {
       Number(req.headers["content-length"] ?? 0) > 65536
     )
       return res.writeHead(413).end();
-    req.headers["x-mise-ip"] = ip;
     if (path === "/api/auth/sign-out" && req.headers["x-mise-context"]) {
       return auth.auth.api
         .getSession({ headers: fromNodeHeaders(req.headers) })
@@ -112,6 +113,22 @@ export async function createServer() {
       req.headers["content-type"] === "application/json",
   });
   app.useBodyParser("json", { limit: "64kb" });
+  // Never return parser diagnostics that can contain fragments of an invitation.
+  app.use(
+    (
+      error: { status?: number },
+      req: IncomingMessage,
+      res: ServerResponse,
+      next: (error: unknown) => void,
+    ) => {
+      if (!/^\/api\/workspaces(?:\/|\?|$)/i.test(req.url ?? ""))
+        return next(error);
+      const status = error.status === 413 ? 413 : 400;
+      res
+        .writeHead(status, { "content-type": "application/json" })
+        .end(JSON.stringify({ statusCode: status }));
+    },
+  );
   if (auth.policy) return app;
   const config = new DocumentBuilder()
     .setTitle("Mise")

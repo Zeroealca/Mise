@@ -1,3 +1,5 @@
+import { SharingController } from "./sharing.controller.js";
+import { SharingService } from "./sharing.service.js";
 import { retryTransaction, resolveActive } from "./active.js";
 import { ProtocolGuard } from "./protocol.js";
 import { sharedProtocol, sharedAccessSchema } from "@mise/validation";
@@ -80,8 +82,8 @@ class WorkspacesController {
 }
 @Module({
   imports: [AuthModule, PrismaModule],
-  controllers: [WorkspacesController],
-  providers: [WorkspaceAccess],
+  controllers: [SharingController, WorkspacesController],
+  providers: [WorkspaceAccess, SharingService],
   exports: [WorkspaceAccess],
 })
 export class WorkspacesModule {}

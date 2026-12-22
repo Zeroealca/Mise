@@ -16,11 +16,12 @@ export async function resolveActive(
   userId: string,
   write: boolean | "preview" = false,
   session?: Session,
+  relatedWorkspace?: string,
 ) {
   await tx.$executeRaw`SET LOCAL lock_timeout = '4s'`;
   // Lock the original and possible destination in the same order as bind_membership.
   const locked = await tx.$queryRaw<{ id: string }[]>`
- SELECT id FROM workspaces WHERE "personalOwnerId"=${userId}::uuid OR id IN
+ SELECT id FROM workspaces WHERE id=${relatedWorkspace ?? null}::uuid OR "personalOwnerId"=${userId}::uuid OR id IN
  (SELECT "workspaceId" FROM workspace_members WHERE "userId"=${userId}::uuid)
  ORDER BY id ${write === "preview" ? Prisma.empty : write ? Prisma.sql`FOR UPDATE` : Prisma.sql`FOR SHARE`}`;
   // A removal may already hold a row lock. Resolve again after it commits.
@@ -59,8 +60,11 @@ export async function resolveActive(
   const active = external ?? original;
   const w = active.workspace;
   const owners = w.members;
+  // A join committed while we waited on the original. The fresh destination
+  // was not in the lock snapshot. Fail closed and require rediscovery.
+  if (!locked.some((row) => row.id === w.id))
+    throw new ConflictException({ reason: "stale-membership" });
   if (
-    !locked.some((row) => row.id === w.id) ||
     owners.length !== 1 ||
     owners[0]?.userId !== w.personalOwnerId ||
     active.minCursor > w.syncCursor

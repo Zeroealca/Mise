@@ -261,6 +261,38 @@ test(
       ).status,
       200,
     );
+    const active = await (
+      await call("workspaces/access", undefined, { cookie, "x-mise-sync": "3" })
+    ).json();
+    const scope = {
+      workspaceId: active.workspace.id,
+      membershipId: active.workspace.membershipId,
+    };
+    const privateHeaders = {
+      cookie,
+      "x-mise-sync": "3",
+      "x-mise-context": active.context,
+    };
+    assert.equal(
+      (
+        await call(
+          "workspaces/invites",
+          { ...scope, id: crypto.randomUUID(), confirmShare: true },
+          privateHeaders,
+        )
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await call(
+          "workspaces/members?" + new URLSearchParams(scope),
+          undefined,
+          privateHeaders,
+        )
+      ).status,
+      404,
+    );
     await t.test(
       "F7.1.2 production rewrite through gateway and authenticated Nest sync",
       async (t) => {

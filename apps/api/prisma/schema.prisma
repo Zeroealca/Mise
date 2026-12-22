@@ -10,6 +10,8 @@ datasource db {
 }
 
 model User {
+  issuedInvites     WorkspaceInvite[] @relation("Issuer")
+  acceptedInvites   WorkspaceInvite[] @relation("Recipient")
   id                String            @id @default(uuid()) @db.Uuid
   name              String
   email             String            @unique
@@ -73,7 +75,36 @@ enum WorkspaceRole {
   MEMBER
 }
 
+model WorkspaceInvite {
+  id                   String    @id @db.Uuid
+  workspaceId          String    @db.Uuid
+  createdBy            String    @db.Uuid
+  digest               String    @unique
+  createdAt            DateTime  @db.Timestamptz(3)
+  expiresAt            DateTime  @db.Timestamptz(3)
+  revokedAt            DateTime? @db.Timestamptz(3)
+  usedAt               DateTime? @db.Timestamptz(3)
+  usedBy               String?   @db.Uuid
+  acceptedMembershipId String?   @unique @db.Uuid
+  workspace            Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  issuer               User      @relation("Issuer", fields: [createdBy], references: [id], onDelete: Restrict)
+  recipient            User?     @relation("Recipient", fields: [usedBy], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, createdAt, id])
+  @@map("workspace_invites")
+}
+
+model WorkspaceLimit {
+  key       String     @id
+  attempts  DateTime[] @default([]) @db.Timestamptz(3)
+  expiresAt DateTime   @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("workspace_limits")
+}
+
 model Workspace {
+  invites         WorkspaceInvite[]
   recipes         Recipe[]
   plans           MealPlan[]
   ingredients     Ingredient[]
