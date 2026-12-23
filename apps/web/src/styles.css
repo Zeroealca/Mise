@@ -570,3 +570,52 @@ dialog::backdrop {
     widows: 3;
   }
 }
+
+header .kitchen-name {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.kitchen {
+  display: grid;
+  gap: 1rem;
+  outline: none;
+}
+.kitchen-card,
+.kitchen-row {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+}
+.kitchen-card,
+.kitchen code {
+  background: var(--secondary);
+  padding: 1rem;
+  border-radius: var(--radius-control);
+  color: var(--primary);
+}
+.kitchen-card svg {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+}
+.kitchen-row {
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.kitchen-row button {
+  width: auto;
+}
+.kitchen code {
+  text-align: center;
+  user-select: all;
+  font-size: clamp(0.875rem, 3.4vw, 1.05rem);
+}
+.kitchen h3:not(.kitchen-name) {
+  color: var(--accent);
+}

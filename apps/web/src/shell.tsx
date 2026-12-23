@@ -44,6 +44,8 @@ export function AppShell({
   status,
   pending,
   actions,
+  root,
+  kitchen,
   children,
 }: {
   page: Page;
@@ -54,6 +56,8 @@ export function AppShell({
   status: string;
   pending: number | null;
   actions: ReactNode;
+  root: React.RefObject<HTMLDivElement | null>;
+  kitchen: ReactNode;
   children: ReactNode;
 }) {
   const nav = useRef<HTMLElement>(null);
@@ -70,9 +74,22 @@ export function AppShell({
   }, []);
   const panel = useRef<HTMLDialogElement>(null);
   const [opened, setOpened] = useState(false);
+  const [manage, setManage] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  function discard() {
+    return (
+      !panel.current?.querySelector("[data-unsaved]") ||
+      confirm("¿Descartar los cambios sin guardar de Mi cocina?")
+    );
+  }
+  function back() {
+    if (!discard()) return;
+    setManage(false);
+    requestAnimationFrame(() => trigger.current?.focus());
+  }
   const quiet = status === "Sincronizado";
   return (
-    <div className="shell">
+    <div ref={root} className="shell">
       <div className="brand">
         <Icon name="bowl" />
         <div>
@@ -92,6 +109,7 @@ export function AppShell({
         ))}
       </nav>
       <header>
+        {!opened && <span className="kitchen-name">{workspace}</span>}
         <button
           className="indicator"
           onClick={() => panel.current?.showModal()}
@@ -121,50 +139,74 @@ export function AppShell({
       </header>
       <dialog
         onToggle={(e) => setOpened(e.currentTarget.open)}
+        onClose={() => setManage(false)}
+        onCancel={(e) => {
+          if (!discard()) e.preventDefault();
+        }}
         ref={panel}
         aria-labelledby="profile-title"
       >
         <div className="grid gap-4">
           <div className="flex items-center justify-between gap-3">
-            <h2 id="profile-title">Mi cuenta</h2>
+            <h2 id="profile-title">{manage ? "Mi cocina" : "Mi cuenta"}</h2>
             <button
               className="secondary w-auto"
-              onClick={() => panel.current?.close()}
+              onClick={() => {
+                if (discard()) panel.current?.close();
+              }}
             >
               Cerrar
             </button>
           </div>
-          <p>
-            <strong>{name}</strong>
-            <br />
-            {shared ? "Cocina compartida" : "Tu espacio personal"} ·{" "}
-            <span>{workspace}</span>
-          </p>
-          <label>
-            Apariencia
-            <select
-              defaultValue={document.documentElement.dataset.theme ?? "system"}
-              onChange={(e) => {
-                const value = e.target.value;
-                document.documentElement.dataset.theme = value;
-                try {
-                  localStorage.setItem("mise-theme", value);
-                } catch {
-                  /* This session still follows the selection. */
-                }
-              }}
-            >
-              <option value="system">Sistema</option>
-              <option value="light">Claro</option>
-              <option value="dark">Oscuro</option>
-            </select>
-          </label>
-          {opened && (
-            <p>
-              {status} · {pending ?? "…"} cambios pendientes
-            </p>
+          {manage ? (
+            <>
+              {kitchen}
+              <button className="secondary" onClick={back}>
+                Volver al perfil
+              </button>
+            </>
+          ) : (
+            <>
+              <p>
+                <strong>{name}</strong>
+                <br />
+                {shared ? "Cocina compartida" : "Tu espacio personal"} ·{" "}
+                {opened && <span className="kitchen-name">{workspace}</span>}
+              </p>
+              {opened && !import.meta.env.VERCEL_BUILD && (
+                <button ref={trigger} onClick={() => setManage(true)}>
+                  Mi cocina
+                </button>
+              )}
+              <label>
+                Apariencia
+                <select
+                  defaultValue={
+                    document.documentElement.dataset.theme ?? "system"
+                  }
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    document.documentElement.dataset.theme = value;
+                    try {
+                      localStorage.setItem("mise-theme", value);
+                    } catch {
+                      /* This session still follows the selection. */
+                    }
+                  }}
+                >
+                  <option value="system">Sistema</option>
+                  <option value="light">Claro</option>
+                  <option value="dark">Oscuro</option>
+                </select>
+              </label>
+              {opened && (
+                <p>
+                  {status} · {pending ?? "…"} cambios pendientes
+                </p>
+              )}
+              {actions}
+            </>
           )}
-          {actions}
         </div>
       </dialog>
       <div className="content" tabIndex={-1}>

@@ -1,5 +1,12 @@
 import { sharedProtocol, type Access } from "@mise/validation";
 import { HttpError, parseAccess } from "@mise/sync";
+export class WorkspaceError extends HttpError {
+  readonly reason: unknown;
+  constructor(status: number, reason: unknown) {
+    super(status);
+    this.reason = reason;
+  }
+}
 export { HttpError as ApiError };
 export type SessionState =
   | { kind: "loading" | "unavailable" }
@@ -40,7 +47,13 @@ export async function request(
         }
       : {}),
   });
-  if (!response.ok) throw new HttpError(response.status);
+  if (!response.ok) {
+    if (context && path.startsWith("/workspaces/")) {
+      const body = await response.json().catch(() => null);
+      throw new WorkspaceError(response.status, body?.reason);
+    }
+    throw new HttpError(response.status);
+  }
   return response.json() as Promise<unknown>;
 }
 // Only anonymous startup and explicit reauthentication use this longer GET budget.

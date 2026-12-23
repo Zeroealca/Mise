@@ -74,13 +74,18 @@ function memberTimeValid(account: Cached) {
     now < Date.parse(account.expiresAt)
   );
 }
-export function allowed(account: Cached) {
+export function continuous(account: Cached) {
   return (
     valid(account) &&
     account.protocol === sharedProtocol &&
     !!account.validatedAt &&
     memberTimeValid(account) &&
-    account.continuity === continuity() &&
+    account.continuity === continuity()
+  );
+}
+export function allowed(account: Cached) {
+  return (
+    continuous(account) &&
     !!account.generation &&
     marker() === account.generation
   );

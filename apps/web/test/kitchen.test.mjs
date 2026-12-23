@@ -86,7 +86,11 @@ test(
       new MutationObserver((list) => {
         const text = document.body?.textContent ?? "";
         if (text.includes("Cocina externa B")) forbidden = "Original A";
-        if (text.includes("Mi cocina")) forbidden = "Pendiente de B";
+        // The profile action is also called Mi cocina in a shared workspace.
+        if (
+          document.querySelector(".kitchen-name")?.textContent === "Mi cocina"
+        )
+          forbidden = "Pendiente de B";
         if (
           forbidden &&
           (text.includes(forbidden) ||

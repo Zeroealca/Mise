@@ -4,6 +4,8 @@ import { recipeErrors, explain } from "./recipe-errors";
 import { lazy, Suspense, useContext, useEffect, useState, useRef } from "react";
 import {
   Engine,
+  parseAccess,
+  valid,
   StaleResolution,
   type References,
   type Revision,
@@ -32,6 +34,8 @@ import {
 } from "./access";
 import { request } from "./session";
 
+import { useKitchenLock } from "./kitchen-transition";
+const Kitchen = lazy(() => import("./kitchen"));
 const Planner = lazy(() => import("./plans"));
 const BackupPanel = lazy(() => import("./backup"));
 const Cookbook = lazy(() => import("./recipes"));
@@ -64,6 +68,8 @@ export function SyncPanel({
   onChange,
   onInvalid,
   onRenew,
+  onResult,
+  outcome,
 }: {
   account: Access;
   changedKitchen: boolean;
@@ -75,6 +81,8 @@ export function SyncPanel({
   ) => Promise<void>;
 
   onChange: () => void;
+  onResult: (message: string) => void;
+  outcome: string;
   onRenew: (fresh: Access) => void;
   onInvalid: (reason: Denial) => void;
 }) {
@@ -125,6 +133,9 @@ export function SyncPanel({
       ?.focus({ preventScroll: true });
   }
   const [dirty, setDirty] = useState(false);
+  const { root, exclusive } = useKitchenLock(dirty);
+  const publish = useRef<(fresh: Access) => Promise<void>>(async () => {});
+  const engineRef = useRef<Engine | null>(null);
   useEffect(() => {
     if (!dirty) return;
     let release: () => void;
@@ -322,7 +333,7 @@ export function SyncPanel({
       },
       error: fail,
     });
-    const engine = new Engine(db, request, async (a) => {
+    publish.current = async (a) => {
       const fresh = validated(a);
       const unchanged = (old: Access) =>
         old.expiresAt === a.expiresAt &&
@@ -354,7 +365,9 @@ export function SyncPanel({
       db.assertActive();
       Object.assign(db.account, fresh);
       renew.current(fresh);
-    });
+    };
+    const engine = new Engine(db, request, publish.current);
+    engineRef.current = engine;
     const control = engine.start((s, e) => {
       if (!alive) return;
       if (s === "auth" || s === "forbidden" || s === "missing")
@@ -382,6 +395,43 @@ export function SyncPanel({
   }, [db, stop]);
   return (
     <AppShell
+      root={root}
+      kitchen={
+        <Suspense fallback="Abriendo cocina…">
+          <Kitchen
+            db={db}
+            dirty={dirty}
+            pending={pending}
+            exclusive={exclusive}
+            refresh={async (signal) => {
+              await navigator.locks.request(db.name, { signal }, async () => {
+                db.assertActive();
+                const fresh = parseAccess(
+                  await request("/workspaces/access", undefined, signal),
+                );
+                db.assertActive();
+                if (
+                  !valid(fresh) ||
+                  scope(fresh) !== scope(db.account) ||
+                  fresh.context !== db.account.context
+                ) {
+                  onChange();
+                  signal.throwIfAborted();
+                  return;
+                }
+                await publish.current(fresh);
+              });
+            }}
+            rediscover={onChange}
+            report={onResult}
+            sync={async (signal) => {
+              const engine = engineRef.current;
+              if (!engine) throw new Error();
+              await engine.run(signal);
+            }}
+          />
+        </Suspense>
+      }
       name={account.user.name}
       workspace={account.workspace.name}
       shared={
@@ -446,6 +496,14 @@ export function SyncPanel({
           Se necesita actualizar Mise. Guarda o cancela la edición antes de
           continuar.
         </p>
+      )}
+      {outcome && (
+        <div role="status">
+          {outcome} Cocina activa · {account.workspace.name}
+          <button className="secondary" onClick={() => onResult("")}>
+            Entendido
+          </button>
+        </div>
       )}
       {notice && (
         <div role="status">

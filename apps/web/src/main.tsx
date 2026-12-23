@@ -55,6 +55,10 @@ const messages: Record<string, string> = {
 function Account() {
   const [state, setState] = useState<SessionState>({ kind: "loading" });
   const [lifetime, setLifetime] = useState<AbortSignal | null>(null);
+  const [outcome, setOutcome] = useState<{
+    context: string;
+    message: string;
+  }>();
   const [message, setMessage] = useState("");
   const [attempt, retry] = useState(0);
   const { pathname } = useLocation();
@@ -95,6 +99,7 @@ function Account() {
   async function deny(reason: Denial) {
     // Transport incompatibility does not revoke another tab's local grant.
     if (reason === "upgrade") return fail(reason);
+    setOutcome(undefined);
     hide();
     try {
       await invalidate(reason);
@@ -338,6 +343,12 @@ function Account() {
                   fail(storageMessage(e));
                 }
               }}
+              onResult={(message) =>
+                setOutcome({ context: state.context, message })
+              }
+              outcome={
+                outcome?.context === state.context ? outcome.message : ""
+              }
               onInvalid={deny}
             />
           </AuthorizationLifetime.Provider>,
