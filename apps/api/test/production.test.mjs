@@ -13,13 +13,14 @@ import proxy from "../../../api/gateway.js";
 const origin = "https://mise.example";
 const key = randomBytes(32).toString("hex");
 const email = randomUUID() + "@example.org";
+const guest = randomUUID() + "@example.org";
 const other = randomUUID() + "@example.org";
 const config = {
   NODE_ENV: "production",
   BETTER_AUTH_URL: origin,
   BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
   MISE_PROXY_SECRET: key,
-  ALLOWED_EMAILS: " " + email.toUpperCase() + " , " + other,
+  ALLOWED_EMAILS: " " + email.toUpperCase() + " , " + other + "," + guest,
   GOOGLE_CLIENT_ID: "synthetic",
   GOOGLE_CLIENT_SECRET: randomUUID(),
 };
@@ -292,6 +293,92 @@ test(
         )
       ).status,
       404,
+    );
+    await t.test(
+      "A84-01 production default preserves administration across a rollback",
+      async (t) => {
+        const guestCookie = cookies(await login(guest, true, randomUUID()));
+        const guestHeaders = { cookie: guestCookie, "x-mise-sync": "3" };
+        const readGuest = async () => {
+          const response = await call(
+            "workspaces/access",
+            undefined,
+            guestHeaders,
+          );
+          assert.equal(response.status, 200);
+          return response.json();
+        };
+        const personal = await readGuest();
+        process.env.MISE_SHARING_MODE = "active";
+        const enabled = await createServer().finally(() => {
+          delete process.env.MISE_SHARING_MODE;
+        });
+        t.after(() => enabled.close());
+        await enabled.listen(0, "127.0.0.1");
+        const command = async (path, auth, body) => {
+          const r = await fetch(
+            (await enabled.getUrl()) + "/api/workspaces/" + path,
+            {
+              method: "POST",
+              headers: { ...headers, ...auth },
+              body: JSON.stringify(body),
+            },
+          );
+          assert.equal(r.status, 200);
+          return r.json();
+        };
+        const invite = await command("invites", privateHeaders, {
+          ...scope,
+          id: randomUUID(),
+          confirmShare: true,
+        });
+        await command(
+          "invites/accept",
+          { ...guestHeaders, "x-mise-context": personal.context },
+          {
+            workspaceId: personal.workspace.id,
+            membershipId: personal.workspace.membershipId,
+            inviteId: invite.id,
+            code: invite.code,
+            expectedName: active.workspace.name,
+            confirmJoin: true,
+            revokeOwnInvites: true,
+          },
+        );
+        const joined = await readGuest();
+        assert.equal(joined.workspace.id, scope.workspaceId);
+        assert.equal(
+          (
+            await call(
+              "workspaces/members?" + new URLSearchParams(scope),
+              undefined,
+              privateHeaders,
+            )
+          ).status,
+          200,
+        );
+        assert.equal(
+          (
+            await call(
+              "workspaces/invites",
+              { ...scope, id: randomUUID(), confirmShare: true },
+              privateHeaders,
+            )
+          ).status,
+          404,
+        );
+        assert.equal(
+          (
+            await call(
+              "workspaces/remove",
+              { ...scope, targetMembershipId: joined.workspace.membershipId },
+              privateHeaders,
+            )
+          ).status,
+          200,
+        );
+        assert.equal((await readGuest()).workspace.id, personal.workspace.id);
+      },
     );
     await t.test(
       "F7.1.2 production rewrite through gateway and authenticated Nest sync",

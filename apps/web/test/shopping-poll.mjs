@@ -1,3 +1,4 @@
+import { readOutbox } from "./read-outbox.mjs";
 import "../../api/test/setup.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -137,6 +138,9 @@ test(
     await profile(a);
     await click(a, "Ver miembros");
     a.once("dialog", (d) => d.accept());
+    const member = await access(second, url);
+    const pending = await readOutbox(peer, member);
+    assert.ok(pending.some((row) => row.state === "conflict"));
     await click(a, "Expulsar a Inés");
     await see(a, "Acceso retirado.");
     await peer
@@ -144,5 +148,6 @@ test(
       .waitFor({ state: "detached", timeout: 35000 });
     await leader(peer, 0);
     assert.equal((await access(second, url)).workspace.role, "OWNER");
+    assert.deepEqual(await readOutbox(peer, member), pending);
   },
 );

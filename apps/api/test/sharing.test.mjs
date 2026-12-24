@@ -391,3 +391,109 @@ test(
     assert(rows.every((r) => r.version === 3 && r.deletedAt));
   },
 );
+
+test(
+  "A84-01 restricted and closed instances retain withdrawal without admission",
+  options,
+  async (t) => {
+    const {
+      start,
+      account,
+      invite,
+      join,
+      get,
+      ok,
+      post,
+      call,
+      access,
+      apply,
+      db,
+    } = await fixture(t);
+    const a = await account(),
+      b = await account(),
+      c = await account(),
+      outsider = await account();
+    const pending = await invite(a);
+    const previous = process.env.MISE_SHARING_MODE;
+    t.after(() => {
+      if (previous === undefined) delete process.env.MISE_SHARING_MODE;
+      else process.env.MISE_SHARING_MODE = previous;
+    });
+    process.env.MISE_SHARING_MODE = "closed";
+    const closed = await start();
+    process.env.MISE_SHARING_MODE = "restricted";
+    const restricted = await start();
+    const list = (actor, host, path = "members") =>
+      call(
+        actor,
+        path + "?" + new URLSearchParams(scoped(actor)),
+        undefined,
+        {},
+        host,
+      );
+    await status(list(a, closed), 404);
+    const m = await join(b, await invite(a)),
+      n = await join(c, await invite(a));
+    const op = ingredient("Privado");
+    await apply(m, op);
+    for (const host of [restricted, closed]) {
+      await status(list(a, host), 200);
+      await status(list(m, host), 200);
+      await status(list(a, host, "invites"), 200);
+      await status(post(a, "invites", issue(), {}, host), 404);
+      await status(
+        post(outsider, preview, { code: pending.code }, {}, host),
+        404,
+      );
+      await status(post(outsider, consume, accept(pending), {}, host), 404);
+      await status(
+        post(
+          m,
+          "remove",
+          { targetMembershipId: n.workspace.membershipId },
+          {},
+          host,
+        ),
+        403,
+      );
+    }
+    await ok(post(a, revoke, { inviteId: pending.id }, {}, restricted));
+    await status(post(outsider, consume, accept(pending)), 404);
+    await ok(post(n, "leave", leave, {}, restricted));
+    await ok(
+      post(
+        a,
+        "remove",
+        { targetMembershipId: m.workspace.membershipId },
+        {},
+        restricted,
+      ),
+    );
+    const queued = ingredient("Pendiente");
+    await status(
+      call(
+        m,
+        "sync/pull?" + new URLSearchParams({ ...scoped(m), cursor: "0" }),
+        undefined,
+        {},
+        restricted,
+      ),
+      409,
+    );
+    await status(
+      post(m, "sync/push", { operations: [op, queued] }, {}, restricted),
+      409,
+    );
+    eq(
+      await db.syncReceipt.count({
+        where: { operationId: queued.operationId },
+      }),
+      0,
+    );
+    const back = await access(m);
+    eq(back.workspace.id, b.workspace.id);
+    eq((await ok(get(back, "sync/bootstrap"))).records, []);
+    await status(list(a, closed), 404);
+    await status(list(a, restricted), 200);
+  },
+);

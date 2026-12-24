@@ -20,9 +20,21 @@ function watch(registration: ServiceWorkerRegistration, notify: () => void) {
 // by unmounting its editor, even when the user declined a navigation.
 async function historicalGrant() {
   if (localStorage.getItem(gateKey)?.length !== 36) return false;
-  // Dexie v2 is native version 20. Inspect without opening or upgrading it.
-  const databases = await indexedDB.databases();
-  return databases.some((db) => db.name === "mise-access" && db.version === 20);
+  // A versionless open never upgrades an existing database or asks older
+  // editors to close. Abort creation if only the generation marker survived.
+  return new Promise<boolean>((resolve, reject) => {
+    const request = indexedDB.open("mise-access");
+    request.onupgradeneeded = () => {
+      request.transaction!.abort();
+      resolve(true);
+    };
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.close();
+      resolve(db.version !== 30);
+    };
+  });
 }
 
 export async function prepareShell(start: () => void, notify: () => void) {

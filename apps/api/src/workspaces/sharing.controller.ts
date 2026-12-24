@@ -69,11 +69,38 @@ function list(action: "members" | "invites") {
 @UseGuards(SessionGuard, ProtocolGuard)
 @Controller("api/workspaces")
 export class SharingController {
+  private readonly mode: "closed" | "restricted" | "active";
+
   constructor(
     private readonly service: SharingService,
     private readonly db: PrismaService,
-    private readonly auth: AuthService,
-  ) {}
+    auth: AuthService,
+  ) {
+    const mode =
+      process.env.MISE_SHARING_MODE ?? (auth.policy ? "closed" : "active");
+    if (mode !== "closed" && mode !== "restricted" && mode !== "active")
+      throw new Error("Invalid MISE_SHARING_MODE");
+    this.mode = mode;
+  }
+
+  private async authorizeMode(req: Request, key: Action) {
+    if (this.mode === "active") return;
+    if (!["members", "invites", "revoke", "leave", "remove"].includes(key))
+      throw new NotFoundException();
+    if (this.mode === "restricted") return;
+
+    // A closed instance must still serve withdrawals, including after a
+    // concurrent admission on another instance. Never cache this decision.
+    const shared = await this.db.workspaceMember.findFirst({
+      where: {
+        userId: req.identity.id,
+        workspace: { members: { some: { role: "MEMBER" } } },
+      },
+      select: { membershipId: true },
+    });
+    if (!shared) throw new NotFoundException();
+  }
+
   private async run<K extends Action>(
     req: Request,
     key: K,
@@ -82,9 +109,9 @@ export class SharingController {
       input: SharingRequest<K>,
     ) => Promise<unknown>,
   ) {
-    if (this.auth.policy) throw new NotFoundException();
     if (req.headers["x-mise-context"] !== req.context)
       throw new UnauthorizedException();
+    await this.authorizeMode(req, key);
     const read = req.method === "GET";
     if (key === "accept" || key === "preview")
       await charge(this.db, req, "code");
