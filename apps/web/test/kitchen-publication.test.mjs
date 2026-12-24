@@ -14,7 +14,7 @@ test(
   "F81-02 retained access cannot restore a signed-out editor",
   options,
   async (t) => {
-    const { url, c } = await fixture(t, 51837);
+    const { url, c } = await fixture(t, 21837);
     const open = async () => {
       const p = await c.newPage();
       await p.goto(url);
@@ -65,7 +65,7 @@ test(
   "F81-02 delayed Dexie upgrade and interrupted grant publication recover without mounting early",
   options,
   async (t) => {
-    const { url, c } = await fixture(t, 51838);
+    const { url, c } = await fixture(t, 21838);
     const hold = await c.newPage();
     await hold.goto(url + "/mise-192.png");
     await hold.evaluate(
@@ -129,7 +129,7 @@ test(
   "F81-02 delayed initial publication cannot survive another account's continuity cookie",
   options,
   async (t) => {
-    const { url, c, login } = await fixture(t, 51839);
+    const { url, c, login } = await fixture(t, 21839);
     const p = await c.newPage(),
       held = Promise.withResolvers(),
       release = Promise.withResolvers();

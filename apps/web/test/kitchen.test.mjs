@@ -349,7 +349,7 @@ test(
 );
 
 test("F8.1B stale membership across successive grants", options, async (t) => {
-  const { c, url } = await fixture(t, 51684);
+  const { c, url } = await fixture(t, 21684);
   const db = database(t);
   const a = await access(c, url);
   const host = await db.user.create({
@@ -367,6 +367,7 @@ test("F8.1B stale membership across successive grants", options, async (t) => {
         data: { workspaceId, userId: a.user.id, role: "MEMBER" },
       });
       const p = await c.newPage();
+      const draftVisible = Promise.withResolvers();
       const responded = Promise.withResolvers();
       const outgoing = [];
       p.on("request", (r) => {
@@ -375,6 +376,8 @@ test("F8.1B stale membership across successive grants", options, async (t) => {
       await p.route(
         "**/api/sync/" + phase + "*",
         async (route) => {
+          // Keep the local draft observable before revocation replaces the workspace.
+          if (phase === "push") await draftVisible.promise;
           await db.workspaceMember.delete({
             where: { membershipId: m.membershipId },
           });
@@ -390,7 +393,11 @@ test("F8.1B stale membership across successive grants", options, async (t) => {
       await p.goto(url);
       if (phase === "push") {
         await see(p, "Sincronizado");
-        await draft(p, "Pendiente no transferible");
+        try {
+          await draft(p, "Pendiente no transferible");
+        } finally {
+          draftVisible.resolve();
+        }
       }
       assert.deepEqual(await responded.promise, [409, "stale-membership"]);
       await p
