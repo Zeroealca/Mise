@@ -254,9 +254,9 @@ La entrada de F6.0 anterior registra el estado al terminar la inspección. El pr
 - F6.1 · [Sistema de diseño](DESIGN-SYSTEM.md), navegación y [Hoy](F6.1.md). Implementación local del 19 de diciembre de 2026 pendiente de revisión independiente y aceptación visual. Build de producción con 688,25 KiB de precache. Pasaron instalación congelada, formato, lint, tipos, 92/92 generales, 2/2 offline en Chrome, build, auditoría y git diff --check. Evidencia privada de 152 capturas y cuatro PDF en ~/.mise-reviews/f6.1/.
 - F6.2 · Recetario e ingredientes.
 - F6.3 · Planificación.
-- F6.4 · Compras y PDF.
+- F6.4 · Compras y PDF. Pendiente [V83-02](VERIFY-F8.3.md#v83-02--p3--f52-depende-del-momento-del-acuse). Revisar la propuesta de total al recibir el acuse propio del cambio de nombre y probar ambas secuencias de apertura del editor.
 - F6.5 · Perfil, sincronización y recuperación. Revisar también respaldo y contexto de conflictos.
-- F6.6 · Auditoría integral y aceptación. Incluir accesibilidad, seguridad, modo oscuro, responsive, dispositivos físicos, PWA, actualización y recorridos con cortes de red.
+- F6.6 · Auditoría integral y aceptación. Incluir accesibilidad, seguridad, modo oscuro, responsive, dispositivos físicos, PWA, actualización y recorridos con cortes de red. Revisar [señales redundantes](VERIFY-F8.3.md#señales-ordinarias-y-consumo) al coincidir visibilidad y foco, preservando la revalidación de F81-02.
 - F6.7 · Preparación y despliegue. Conservar las validaciones pendientes de Vercel, Render, Neon, proxy, cookies y OAuth. Requiere autorización expresa antes de desplegar.
 
 F6.2 y siguientes sin iniciar. La evidencia técnica de F6.1 no sustituye la aceptación del propietario.
@@ -306,7 +306,9 @@ Se prioriza preparar el despliegue personal. F6.2–F6.5 se aplazan hasta despu�
   - [x] [Verificación independiente](VERIFY-F8.2B.md) y cierre técnico local de F8.2B sobre bd0fe84 y ccbad0f. 10/10 dirigidas y 3/3 sondas temporales. P3 sin bloqueo.
   - [ ] F6.5 · V82B-01. Retirar la confirmación de incorporación al cambiar de alta y reproducir la expulsión sin descartar el aviso. Simplificar navegación y textos, sustituir prefijos UUID y unificar contraste, jerarquía y foco de acciones destructivas en ambos temas según [la revisión](VERIFY-F8.2B.md#mejoras-de-f65).
   - [ ] Mantener producción cerrada y comprobar Web Share nativo, accesibilidad y suspensión en equipos físicos en F8.4.
-- [ ] F8.3 · Sincronización colaborativa.
+- [x] [F8.3 · Sincronización colaborativa](F8.3.md). Cierre local aprobado. Compras visible y compartida, coordinación por alta y relevo entre pestañas. Suite final 153/153, offline y cocina 7/7, recorrido colaborativo 1/1. Dos usuarios, tres pestañas, dos access y dos pull en un ciclo vacío, 5437 bytes HTTP. Sin consultas administrativas. Seguimiento de la espera intermitente de F5.2 en el informe.
+  - [x] [F8.3.1 · V83-01](F8.3.1.md). Espera y presupuesto por alta entre pestañas. 28/28 pruebas focalizadas y una sonda sintética de F81-02. La revisión independiente detectó un turno duplicado al ganar la sincronización directa.
+  - [x] [F8.3.2 · Coordinación de sincronización directa y sondeo](F8.3.2.md). Ambos órdenes verificados en Chrome y Node. Suite general final 160/160 y F81-02 integral 9/9 con PostgreSQL 17.12. [Verificación independiente](VERIFY-F8.3.2.md) 47/47, ambos P2 cerrados, 5433 bytes HTTP en el ciclo vacío final. Producción cerrada.
 - [ ] F8.4 · Auditoría integral y preparación de despliegue. La publicación requiere autorización separada. Antes de producción se debe resolver o validar VE-01 (rechazo del inventario IndexedDB en perfil migrado). Mantener VE-02 (oferta histórica repetida y actualización aún sin instalar), compatibilidad de navegadores objetivo, PWA física, Android e iOS, bfcache real, suspensión prolongada, comportamiento del proveedor de estáticos, auditoría externa de dependencias y los demás [riesgos residuales](VERIFY-F8.1E.md).
   - [ ] Revalidar V82A-01 (coste de listas y cuotas por IP compartida), crecimiento del historial y limpieza concurrente de límites. Ensayar transición y reversión, privacidad de canales y registros, dispositivos desconectados y pérdida de acuse. Si reaparece la espera de Chrome, instrumentar los eventos de VERIFY-F8.2A §16.
 
