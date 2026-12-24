@@ -57,7 +57,11 @@ export const sharedProtocol = 3;
 export const sharedAccessSchema = accessSchema
   .extend({
     workspace: workspaceSchema
-      .extend({ membershipId: z.uuid(), hasOtherMembers: z.boolean() })
+      .extend({
+        membershipId: z.uuid(),
+        hasOtherMembers: z.boolean(),
+        sharingMode: z.enum(["closed", "restricted", "active"]).optional(),
+      })
       .strict(),
     grantExpiresAt: z.iso.datetime(),
     protocol: z.literal(sharedProtocol),

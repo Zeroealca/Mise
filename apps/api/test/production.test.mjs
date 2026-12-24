@@ -309,6 +309,7 @@ test(
           return response.json();
         };
         const personal = await readGuest();
+        assert.equal(personal.workspace.sharingMode, "closed");
         process.env.MISE_SHARING_MODE = "active";
         const enabled = await createServer().finally(() => {
           delete process.env.MISE_SHARING_MODE;
@@ -346,6 +347,7 @@ test(
           },
         );
         const joined = await readGuest();
+        assert.equal(joined.workspace.sharingMode, "restricted");
         assert.equal(joined.workspace.id, scope.workspaceId);
         assert.equal(
           (

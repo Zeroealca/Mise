@@ -2,6 +2,7 @@ import {
   applyDecorators,
   BadRequestException,
   Controller,
+  Injectable,
   Get,
   HttpCode,
   NotFoundException,
@@ -58,6 +59,21 @@ function list(action: "members" | "invites") {
   );
 }
 
+@Injectable()
+export class SharingPolicy {
+  readonly mode: "closed" | "restricted" | "active";
+  constructor(auth: AuthService) {
+    const mode =
+      process.env.MISE_SHARING_MODE ?? (auth.policy ? "closed" : "active");
+    if (mode !== "closed" && mode !== "restricted" && mode !== "active")
+      throw new Error("Invalid MISE_SHARING_MODE");
+    this.mode = mode;
+  }
+  effective(shared: boolean) {
+    return this.mode === "closed" && shared ? "restricted" : this.mode;
+  }
+}
+
 @ApiTags("Cocina")
 @ApiCookieAuth()
 @ApiHeader({ name: "X-Mise-Sync", required: true, description: "Protocolo 3" })
@@ -69,25 +85,17 @@ function list(action: "members" | "invites") {
 @UseGuards(SessionGuard, ProtocolGuard)
 @Controller("api/workspaces")
 export class SharingController {
-  private readonly mode: "closed" | "restricted" | "active";
-
   constructor(
     private readonly service: SharingService,
     private readonly db: PrismaService,
-    auth: AuthService,
-  ) {
-    const mode =
-      process.env.MISE_SHARING_MODE ?? (auth.policy ? "closed" : "active");
-    if (mode !== "closed" && mode !== "restricted" && mode !== "active")
-      throw new Error("Invalid MISE_SHARING_MODE");
-    this.mode = mode;
-  }
+    private readonly policy: SharingPolicy,
+  ) {}
 
   private async authorizeMode(req: Request, key: Action) {
-    if (this.mode === "active") return;
+    if (this.policy.mode === "active") return;
     if (!["members", "invites", "revoke", "leave", "remove"].includes(key))
       throw new NotFoundException();
-    if (this.mode === "restricted") return;
+    if (this.policy.mode === "restricted") return;
 
     // A closed instance must still serve withdrawals, including after a
     // concurrent admission on another instance. Never cache this decision.

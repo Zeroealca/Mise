@@ -132,16 +132,23 @@ for (const [index, mode] of ["editor", "early", "two"].entries()) {
           if (e.key === "mise-access-v2") window.transitions.push("storage");
         });
         navigator.serviceWorker.addEventListener("message", (e) => {
-          if (e.data?.type === "MISE_UPDATE_BUSY") window.refused = true;
+          if (e.data?.type === "MISE_UPDATE_BUSY")
+            window.refused = (window.refused ?? 0) + 1;
         });
         return localStorage.getItem("mise-access-v2");
       });
       publish();
       await offer(p, (d) => {
+        if (mode === "editor" && /nueva versión/.test(d.message()))
+          return d.accept();
         if (d.type() === "beforeunload") counts.exits++;
         return d.dismiss();
       });
-      await p.waitForFunction(() => window.refused);
+      await p.waitForFunction(
+        (min) => window.refused >= min,
+        mode === "editor" ? 2 : 1,
+        { timeout: 7000 },
+      );
       if (mode !== "two") {
         await q.goto(url);
         await see(q, "Actualiza Mise para sincronizar");
@@ -173,7 +180,14 @@ for (const [index, mode] of ["editor", "early", "two"].entries()) {
       await q.close();
       await p.close();
       const r = await c.newPage();
+      const accessResponse = r.waitForResponse(
+        (res) =>
+          res.url().endsWith("/workspaces/access") &&
+          res.ok() &&
+          res.request().headers()["x-mise-sync"] === "3",
+      );
       await r.goto(url);
+      assert.equal((await (await accessResponse).json()).protocol, 3);
       await see(r, review);
       assert.notEqual(await script(r), old);
       assert.deepEqual(await queue(r), saved);

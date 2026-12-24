@@ -1,4 +1,4 @@
-import { SharingController } from "./sharing.controller.js";
+import { SharingController, SharingPolicy } from "./sharing.controller.js";
 import { SharingService } from "./sharing.service.js";
 import { retryTransaction, resolveActive } from "./active.js";
 import { ProtocolGuard } from "./protocol.js";
@@ -42,7 +42,10 @@ export class WorkspaceAccess {
 @ApiResponse({ status: 426, description: "Actualización requerida" })
 @ApiCookieAuth()
 class WorkspacesController {
-  constructor(private readonly access: WorkspaceAccess) {}
+  constructor(
+    private readonly access: WorkspaceAccess,
+    private readonly policy: SharingPolicy,
+  ) {}
   @Get("access")
   @ApiOkResponse({
     description:
@@ -69,6 +72,7 @@ class WorkspacesController {
         ...workspace,
         membershipId: active.membershipId,
         hasOtherMembers: active.hasOtherMembers,
+        sharingMode: this.policy.effective(active.hasOtherMembers),
       },
       grantExpiresAt,
       protocol: sharedProtocol,
@@ -83,7 +87,7 @@ class WorkspacesController {
 @Module({
   imports: [AuthModule, PrismaModule],
   controllers: [SharingController, WorkspacesController],
-  providers: [WorkspaceAccess, SharingService],
+  providers: [SharingPolicy, WorkspaceAccess, SharingService],
   exports: [WorkspaceAccess],
 })
 export class WorkspacesModule {}

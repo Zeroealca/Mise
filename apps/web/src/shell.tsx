@@ -45,6 +45,7 @@ export function AppShell({
   pending,
   actions,
   root,
+  canManage,
   kitchen,
   children,
 }: {
@@ -57,6 +58,7 @@ export function AppShell({
   pending: number | null;
   actions: ReactNode;
   root: React.RefObject<HTMLDivElement | null>;
+  canManage: boolean;
   kitchen: ReactNode;
   children: ReactNode;
 }) {
@@ -173,7 +175,7 @@ export function AppShell({
                 {shared ? "Cocina compartida" : "Tu espacio personal"} ·{" "}
                 {opened && <span className="kitchen-name">{workspace}</span>}
               </p>
-              {opened && !import.meta.env.VERCEL_BUILD && (
+              {opened && canManage && (
                 <button ref={trigger} onClick={() => setManage(true)}>
                   Mi cocina
                 </button>

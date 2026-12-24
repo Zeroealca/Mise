@@ -54,8 +54,12 @@ export default function Kitchen({
 }: Props) {
   const account = db.account;
   const { workspace } = account;
+  const active = workspace.sharingMode === "active";
   const owner = workspace.role === "OWNER";
   const [view, show] = useState<View>("home");
+  const unavailable =
+    workspace.sharingMode === "closed" ||
+    (!active && ["rename", "issue", "join", "code"].includes(view));
   const [online, connect] = useState(navigator.onLine);
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
@@ -290,6 +294,11 @@ export default function Kitchen({
         setMembers(undefined);
         await refresh(signal);
         check();
+        if (account.workspace.sharingMode === "closed") {
+          go("home");
+          tell("Acceso retirado.");
+          return;
+        }
       } else {
         go("invites");
         setInvites(undefined);
@@ -378,28 +387,36 @@ export default function Kitchen({
       {busy && <p role="status">Comprobando…</p>}
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
-      <fieldset disabled={busy || !online} className="grid gap-3">
+      {unavailable && <p>Esta acción ya no está disponible.</p>}
+      <fieldset
+        hidden={unavailable}
+        disabled={busy || !online || unavailable}
+        className={unavailable ? "hidden" : "grid gap-3"}
+      >
         {view === "home" && (
           <>
             <button onClick={() => open("members")}>Ver miembros</button>
             {owner ? (
               <>
-                <button className="secondary" onClick={() => go("rename")}>
-                  Renombrar cocina
-                </button>
+                {active && (
+                  <button className="secondary" onClick={() => go("rename")}>
+                    Renombrar cocina
+                  </button>
+                )}
                 <button className="secondary" onClick={() => open("invites")}>
                   Invitaciones
                 </button>
-                {workspace.hasOtherMembers ? (
-                  <p>
-                    Para unirte a otra cocina, primero deben salir los miembros
-                    de la tuya o debes retirarles el acceso.
-                  </p>
-                ) : (
-                  <button className="secondary" onClick={() => go("join")}>
-                    Unirme con código
-                  </button>
-                )}
+                {active &&
+                  (workspace.hasOtherMembers ? (
+                    <p>
+                      Para unirte a otra cocina, primero deben salir los
+                      miembros de la tuya o debes retirarles el acceso.
+                    </p>
+                  ) : (
+                    <button className="secondary" onClick={() => go("join")}>
+                      Unirme con código
+                    </button>
+                  ))}
               </>
             ) : (
               <button className="danger" onClick={() => go("leave")}>
@@ -466,7 +483,9 @@ export default function Kitchen({
                 generar otro.
               </p>
             )}
-            <button onClick={() => go("issue")}>Nueva invitación</button>
+            {active && (
+              <button onClick={() => go("issue")}>Nueva invitación</button>
+            )}
             {invites && !invites.items.length && (
               <p>Todavía no hay invitaciones.</p>
             )}

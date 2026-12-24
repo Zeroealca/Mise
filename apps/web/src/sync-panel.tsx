@@ -338,6 +338,7 @@ export function SyncPanel({
       const fresh = validated(a);
       const unchanged = (old: Access) =>
         old.expiresAt === a.expiresAt &&
+        old.workspace.sharingMode === a.workspace.sharingMode &&
         old.workspace.name === a.workspace.name &&
         old.workspace.hasOtherMembers === a.workspace.hasOtherMembers &&
         old.user.name === a.user.name &&
@@ -401,6 +402,10 @@ export function SyncPanel({
   return (
     <AppShell
       root={root}
+      canManage={
+        !!account.workspace.sharingMode &&
+        account.workspace.sharingMode !== "closed"
+      }
       kitchen={
         <Suspense fallback="Abriendo cocina…">
           <Kitchen
