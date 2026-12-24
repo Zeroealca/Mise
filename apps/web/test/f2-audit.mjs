@@ -88,9 +88,11 @@ test("audit: generation cancellation, ack rollback and bounded heads", async () 
     console.log("malformed final ack rolls back earlier ack", before);
     const noop = async () => {};
     for (const code of [429, 500, 502, 503, 504]) {
+      // Each response starts with an independent persisted retry budget.
+      const isolated = fresh();
       const done = Promise.withResolvers();
       const control = new Engine(
-        db,
+        isolated,
         async () => {
           throw new HttpError(code);
         },
@@ -103,6 +105,7 @@ test("audit: generation cancellation, ack rollback and bounded heads", async () 
         code === 429 ? "limited" : "unavailable",
       );
       control.stop();
+      await isolated.delete();
     }
     const pending = Promise.withResolvers(),
       entered = Promise.withResolvers();

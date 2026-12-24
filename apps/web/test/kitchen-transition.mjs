@@ -1,5 +1,6 @@
 import "../../api/test/setup.mjs";
 import test from "node:test";
+import { scope } from "@mise/sync";
 import assert from "node:assert/strict";
 import { click, field, options, see } from "./shopping-fixture.mjs";
 import {
@@ -80,6 +81,32 @@ test(
     );
     await click(b, "Confirmar incorporación");
     await b.getByText(/Demasiadas solicitudes/).waitFor();
+    // The next click exercises unresolved work, not the preceding 429.
+    // Wait for the actual shared deadline without clearing the retry record.
+    const retry = await b.evaluate(
+      async ({ name, key }) => {
+        const read = (request) =>
+          new Promise((resolve, reject) => {
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+        const db = await read(indexedDB.open(name));
+        try {
+          const meta = db.transaction("meta").objectStore("meta");
+          return JSON.parse(await read(meta.get(key)));
+        } finally {
+          db.close();
+        }
+      },
+      {
+        name: "mise:" + original.user.id + ":" + original.workspace.id,
+        key: "sync-retry:" + scope(original),
+      },
+    );
+    assert.equal(retry.status, 429);
+    assert.equal(retry.failures, 1);
+    assert.equal(posts.includes("accept"), false);
+    await b.waitForFunction((due) => Date.now() >= due, retry.due);
     async function blocked(scope, button) {
       for (const state of [
         "orphan",

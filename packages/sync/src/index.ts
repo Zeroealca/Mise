@@ -1,3 +1,4 @@
+import { ShoppingPoll, ShoppingSchedule } from "./shopping-poll.js";
 import {
   pageSchema,
   sharedAccessSchema,
@@ -5,14 +6,15 @@ import {
   type Access,
 } from "@mise/validation";
 import { LocalStore, scope, valid, liveQuery } from "./store.js";
+import {
+  Deferred,
+  HttpError,
+  maxRetries,
+  RetryWindow,
+  type Trigger,
+} from "./retry.js";
 export * from "./store.js";
-export class HttpError extends Error {
-  readonly status: number;
-  constructor(status: number) {
-    super("HTTP " + status);
-    this.status = status;
-  }
-}
+export { backoff, HttpError } from "./retry.js";
 export function parseAccess(raw: unknown) {
   const result = sharedAccessSchema.safeParse(raw);
   if (!result.success) throw new HttpError(426);
@@ -59,15 +61,28 @@ export type State =
   | "error"
   | "auth"
   | "storage";
-export const backoff = (n: number) =>
-  Math.round(Math.min(60000, 1000 * 2 ** n) * (0.5 + Math.random() * 0.5));
 export class Engine {
   constructor(
     readonly db: LocalStore,
     private request: Requester,
     private verified: (a: Access) => Promise<void>,
   ) {}
-  async run(signal: AbortSignal = new AbortController().signal) {
+  async run(
+    signal: AbortSignal = new AbortController().signal,
+    schedule: ShoppingSchedule = new ShoppingSchedule(this.db),
+    trigger: Trigger = "direct",
+    retryId?: string,
+  ) {
+    const periodic = trigger === "poll";
+    const retries = new RetryWindow(this.db);
+    signal.throwIfAborted();
+    this.db.assertActive();
+    // A focus or manual turn queued behind a successful retry must not
+    // repeat it. A later edit is still observed through the outbox.
+    const observed =
+      retryId ?? (periodic ? undefined : (await retries.read())?.id);
+    let active = false,
+      first = true;
     const check = () => {
       signal.throwIfAborted();
       this.db.assertActive();
@@ -83,102 +98,112 @@ export class Engine {
     };
     let more = true,
       reset = false;
+    const work = async () => {
+      first = false;
+      // A retained confirmation can release review while an earlier
+      // access response is in flight. That turn cannot authorize a push.
+      const held =
+        this.db.account.workspace.role === "OWNER" &&
+        (await this.db.meta.get("review")) !== undefined;
+      const a = parseAccess(await send("/workspaces/access"));
+      if (!valid(a)) throw new HttpError(401);
+      if (scope(a) !== scope(this.db.account)) throw new AccountChanged();
+
+      if (this.db.account.context && a.context !== this.db.account.context)
+        throw new AccountChanged();
+      await cancellable(signal, this.verified(a));
+      check();
+      if (periodic && !a.workspace.hasOtherMembers) return false;
+      const workspaceId = a.workspace.id;
+      const bootstrap = async () => {
+        const page = pageSchema.parse(
+          await send("/sync/bootstrap?" + syncQuery(a), undefined, a.context),
+        );
+        if (page.hasMore) throw new Error("Incomplete snapshot");
+        await this.db.applyPage(page, true, signal);
+        check();
+        return page.nextCursor;
+      };
+      const cursor = (await this.db.meta.get("cursor")) ?? (await bootstrap());
+      check();
+      const reviewing = await this.db.meta.get("review");
+      if (held && reviewing === undefined) return true;
+      const batch = reviewing ? [] : await this.db.batch();
+      check();
+      if (batch.length) {
+        active = true;
+        // A native dialog can pause a tab while it prepares a batch.
+        // Read both fences again in a fresh IDB transaction at dispatch.
+        if (a.workspace.role === "OWNER") {
+          const [owner, review] = await this.db.meta.bulkGet([
+            "owner",
+            "review",
+          ]);
+          check();
+          if (owner !== a.workspace.membershipId) throw new AccountChanged();
+          if (review !== undefined) return false;
+        }
+        const results = resultsSchema.parse(
+          await send(
+            "/sync/push",
+            {
+              workspaceId,
+              membershipId: a.workspace.membershipId,
+              operations: batch.map((e) => e.op),
+            },
+            a.context,
+          ),
+        );
+        await this.db.acknowledge(batch, results, signal);
+        check();
+      }
+      try {
+        const page = pageSchema.parse(
+          await send(
+            "/sync/pull?" +
+              syncQuery(a) +
+              "&cursor=" +
+              encodeURIComponent(cursor),
+            undefined,
+            a.context,
+          ),
+        );
+        if (
+          (page.hasMore && !page.records.length) ||
+          (page.records.length && page.nextCursor === cursor)
+        )
+          throw new Error("Stalled cursor");
+        active ||= page.records.length > 0;
+        await this.db.applyPage(page, false, signal);
+        check();
+        if (page.hasMore) return true;
+      } catch (e) {
+        if (reset || !(e instanceof HttpError && e.status === 410)) throw e;
+        reset = true;
+        await bootstrap();
+      }
+      const pending =
+        !reviewing &&
+        !!(await this.db.outbox.where("state").equals("pending").count());
+      // Publish before RetryWindow clears the retry and releases the turn
+      // lock. A queued poll then observes the new deadline.
+      if (!pending && a.workspace.hasOtherMembers)
+        await schedule.success(active, periodic);
+      return pending;
+    };
     while (more) {
       check();
       more = await navigator.locks.request(
         this.db.name,
         { signal },
         async () => {
-          // A retained confirmation can release review while an earlier
-          // access response is in flight. That turn cannot authorize a push.
-          const held =
-            this.db.account.workspace.role === "OWNER" &&
-            (await this.db.meta.get("review")) !== undefined;
-          const a = parseAccess(await send("/workspaces/access"));
-          if (!valid(a)) throw new HttpError(401);
-          if (scope(a) !== scope(this.db.account)) throw new AccountChanged();
-
-          if (this.db.account.context && a.context !== this.db.account.context)
-            throw new AccountChanged();
-          await cancellable(signal, this.verified(a));
-          check();
-          const workspaceId = a.workspace.id;
-          const bootstrap = async () => {
-            const page = pageSchema.parse(
-              await send(
-                "/sync/bootstrap?" + syncQuery(a),
-                undefined,
-                a.context,
-              ),
-            );
-            if (page.hasMore) throw new Error("Incomplete snapshot");
-            await this.db.applyPage(page, true, signal);
-            check();
-            return page.nextCursor;
-          };
-          const cursor =
-            (await this.db.meta.get("cursor")) ?? (await bootstrap());
-          check();
-          const reviewing = await this.db.meta.get("review");
-          if (held && reviewing === undefined) return true;
-          const batch = reviewing ? [] : await this.db.batch();
-          check();
-          if (batch.length) {
-            // A native dialog can pause a tab while it prepares a batch.
-            // Read both fences again in a fresh IDB transaction at dispatch.
-            if (a.workspace.role === "OWNER") {
-              const [owner, review] = await this.db.meta.bulkGet([
-                "owner",
-                "review",
-              ]);
-              check();
-              if (owner !== a.workspace.membershipId)
-                throw new AccountChanged();
-              if (review !== undefined) return false;
-            }
-            const results = resultsSchema.parse(
-              await send(
-                "/sync/push",
-                {
-                  workspaceId,
-                  membershipId: a.workspace.membershipId,
-                  operations: batch.map((e) => e.op),
-                },
-                a.context,
-              ),
-            );
-            await this.db.acknowledge(batch, results, signal);
-            check();
-          }
-          try {
-            const page = pageSchema.parse(
-              await send(
-                "/sync/pull?" +
-                  syncQuery(a) +
-                  "&cursor=" +
-                  encodeURIComponent(cursor),
-                undefined,
-                a.context,
-              ),
-            );
-            if (
-              (page.hasMore && !page.records.length) ||
-              (page.records.length && page.nextCursor === cursor)
-            )
-              throw new Error("Stalled cursor");
-            await this.db.applyPage(page, false, signal);
-            check();
-            if (page.hasMore) return true;
-          } catch (e) {
-            if (reset || !(e instanceof HttpError && e.status === 410)) throw e;
-            reset = true;
-            await bootstrap();
-          }
-          if (reviewing) return false;
-          return !!(await this.db.outbox
-            .where("state")
-            .equals("pending")
-            .count());
+          if (first && periodic && !(await schedule.due())) return false;
+          return retries.turn(
+            signal,
+            trigger,
+            first ? observed : undefined,
+            work,
+          );
         },
       );
     }
@@ -188,15 +213,42 @@ export class Engine {
     let stopped = false,
       running = false,
       again = false,
-      attempt = 0,
       timer: number | undefined;
-    const sync = async () => {
+    let shopping = false;
+    let pendingEdit = false;
+    let lastSuccess = 0;
+    const poll = new ShoppingPoll(
+      this.db,
+      (signal) => sync("poll", signal),
+      (e) => report("storage", e),
+    );
+    const update = () =>
+      poll.update(
+        !stopped && shopping && this.db.account.workspace.hasOtherMembers,
+      );
+    const trigger = () => {
+      void sync();
+    };
+    const retries = new RetryWindow(this.db);
+    let waiting: { unsubscribe(): void } | undefined;
+    const cancelRetry = () => {
+      waiting?.unsubscribe();
+      waiting = undefined;
+      clearTimeout(timer);
+      timer = undefined;
+    };
+    const sync = async (
+      trigger: Trigger = "ordinary",
+      periodic?: AbortSignal,
+      retryId?: string,
+    ) => {
       if (stopped) return;
       if (running) {
-        again = true;
+        if (!periodic && !retryId) again = true;
         return;
       }
-      clearTimeout(timer);
+      if (periodic && (timer !== undefined || periodic.aborted)) return;
+      cancelRetry();
       if (!navigator.onLine) {
         report("offline");
         return;
@@ -204,11 +256,16 @@ export class Engine {
       running = true;
       report("busy");
       try {
-        await this.run(generation.signal);
-        attempt = 0;
+        await this.run(periodic ?? generation.signal, poll, trigger, retryId);
+        pendingEdit = false;
+        lastSuccess = Date.now();
         if (!stopped) report("ready");
       } catch (e) {
         if (stopped) return;
+        if (periodic?.aborted) {
+          report(navigator.onLine ? "ready" : "offline");
+          return;
+        }
         if (
           e instanceof HttpError &&
           [401, 403, 404, 409, 426].includes(e.status)
@@ -235,7 +292,10 @@ export class Engine {
         const temporary =
           (e instanceof HttpError && (e.status >= 500 || e.status === 429)) ||
           (e instanceof DOMException && e.name === "TimeoutError");
-        const network = e instanceof TypeError || !navigator.onLine;
+        const network =
+          e instanceof TypeError ||
+          (e instanceof Deferred && e.status === 0) ||
+          !navigator.onLine;
         const storage =
           e instanceof Error &&
           /Quota|Database|IndexedDB|OpenFailed|VersionError/.test(e.name);
@@ -252,24 +312,54 @@ export class Engine {
           e,
         );
         again = false;
-        if ((temporary || network) && attempt < 6)
-          timer = window.setTimeout(sync, backoff(attempt++));
+        if (e instanceof Deferred) {
+          // A peer may finish the retry. Clear the stale error without
+          // starting another turn or turning a poll into background traffic.
+          waiting = liveQuery(() => retries.read()).subscribe({
+            next: (retry) => {
+              if (stopped || running || !waiting) return;
+              clearTimeout(timer);
+              timer = undefined;
+              if (!retry) {
+                cancelRetry();
+                if (navigator.onLine) report("ready");
+              } else if (
+                retry.failures <= maxRetries &&
+                (!retry.periodic || pendingEdit)
+              ) {
+                timer = window.setTimeout(
+                  () => {
+                    void sync("retry", undefined, retry.id);
+                  },
+                  Math.max(0, retry.due - Date.now()),
+                );
+              }
+            },
+            error: (error) => report("storage", error),
+          });
+        }
       } finally {
         running = false;
+        update();
         if (again && !stopped) {
           again = false;
           void sync();
         }
       }
     };
-    const offline = () => report("offline");
+    const offline = () => {
+      cancelRetry();
+      poll.stop();
+      report("offline");
+    };
     const visible = () => {
-      if (document.visibilityState === "visible") void sync();
+      update();
+      if (document.visibilityState === "visible") trigger();
     };
     if (typeof document !== "undefined")
       document.addEventListener("visibilitychange", visible);
     const events = ["online", "focus", "pageshow"];
-    for (const name of events) window.addEventListener(name, sync);
+    for (const name of events) window.addEventListener(name, trigger);
     window.addEventListener("offline", offline);
     let last = 0;
     const subscription = liveQuery(() =>
@@ -278,23 +368,43 @@ export class Engine {
       next: (e) => {
         if (e?.seq && e.seq > last) {
           last = e.seq;
-          if (e.state === "pending") void sync();
+          if (e.state === "pending") {
+            pendingEdit = true;
+            void sync();
+          }
         }
       },
       error: (e) => report("storage", e),
     });
-    void sync();
+    void sync("startup");
     function stop() {
+      poll.stop();
       generation.abort();
       stopped = true;
-      clearTimeout(timer);
+      cancelRetry();
       subscription.unsubscribe();
       if (typeof document !== "undefined")
         document.removeEventListener("visibilitychange", visible);
-      for (const name of events) window.removeEventListener(name, sync);
+      for (const name of events) window.removeEventListener(name, trigger);
       window.removeEventListener("offline", offline);
     }
-    return { sync, stop };
+    return {
+      sync: () => sync(),
+      stop,
+      setShopping: (open: boolean) => {
+        const entering = open && !shopping;
+        shopping = open;
+        // Reuse a recent turn when navigating back and forth through Today.
+        if (
+          entering &&
+          !running &&
+          document.visibilityState === "visible" &&
+          Date.now() - lastSuccess >= 20000
+        )
+          trigger();
+        update();
+      },
+    };
   }
 }
 export * from "./backup.js";

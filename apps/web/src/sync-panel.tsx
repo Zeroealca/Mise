@@ -135,6 +135,7 @@ export function SyncPanel({
   const [dirty, setDirty] = useState(false);
   const { root, exclusive } = useKitchenLock(dirty);
   const publish = useRef<(fresh: Access) => Promise<void>>(async () => {});
+  const setShopping = useRef<(open: boolean) => void>(() => {});
   const engineRef = useRef<Engine | null>(null);
   useEffect(() => {
     if (!dirty) return;
@@ -384,6 +385,7 @@ export function SyncPanel({
       setState(s);
       if (s === "storage") fail(e);
     });
+    setShopping.current = control.setShopping;
     stop.current = control.stop;
     retry.current = control.sync;
     return () => {
@@ -393,6 +395,9 @@ export function SyncPanel({
       db.close({ disableAutoOpen: false });
     };
   }, [db, stop]);
+  useEffect(() => {
+    setShopping.current(visit.page === "Compras");
+  }, [visit.page, account.workspace.hasOtherMembers, db, stop]);
   return (
     <AppShell
       root={root}

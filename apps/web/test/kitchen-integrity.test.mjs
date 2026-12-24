@@ -277,7 +277,14 @@ test(
       await focus();
       await done;
       await p.unroute("**/workspaces/access");
+      // Complete this outage before injecting the next independent status.
+      const recovered = p.waitForResponse(
+        (r) => r.url().includes("/sync/pull?") && r.ok(),
+      );
       await restore(p, name(p), "Edición privada");
+      await recovered;
+      await see(p, "Sincronizado");
+      assert.equal(await name(p).inputValue(), "Edición privada");
     }
     await db.workspace.update({
       where: { id: a.workspace.id },

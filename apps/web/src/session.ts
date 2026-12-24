@@ -52,7 +52,15 @@ export async function request(
       const body = await response.json().catch(() => null);
       throw new WorkspaceError(response.status, body?.reason);
     }
-    throw new HttpError(response.status);
+    const retry = response.headers.get("Retry-After");
+    const delay =
+      retry && /^\d+$/.test(retry)
+        ? Number(retry) * 1000
+        : Date.parse(retry ?? "") - Date.now();
+    throw new HttpError(
+      response.status,
+      Math.min(2147483647, Math.max(0, delay || 0)),
+    );
   }
   return response.json() as Promise<unknown>;
 }
