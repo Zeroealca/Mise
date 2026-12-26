@@ -43,6 +43,7 @@ function createAuth(
   return betterAuth({
     baseURL,
     secret,
+    onAPIError: { errorURL: baseURL + "/ingresar" },
     plugins: [
       {
         id: "mise-continuity",
@@ -145,6 +146,8 @@ function createAuth(
     advanced: {
       database: { generateId: "uuid" },
       ipAddress: { ipAddressHeaders: ["x-mise-ip"] },
+      // Match Better Auth 1.7.30's ten-minute database verification window.
+      cookies: { state: { attributes: { maxAge: 600 } } },
       useSecureCookies: baseURL.startsWith("https://"),
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
     },

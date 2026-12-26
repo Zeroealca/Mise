@@ -103,6 +103,16 @@ test(
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
     });
+    const oauth = await context.newPage();
+    for (const route of [
+      "callback/google?state=synthetic",
+      "error?error=state_mismatch",
+    ]) {
+      const response = await oauth.goto(origin + "/api/auth/" + route);
+      assert.equal(response.fromServiceWorker(), false);
+      assert.match(response.headers()["content-type"], /application\/json/);
+    }
+    await oauth.close();
     const name = "mise:" + account.user.id + ":" + account.workspace.id;
     await page.evaluate(
       (name) =>

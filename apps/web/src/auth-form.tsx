@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -23,12 +23,22 @@ export function AuthForm({
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<Fields>({ resolver: zodResolver(authFormSchema(signup)) });
+  const reason = new URLSearchParams(location.search).get("error");
   const [message, setMessage] = useState(
-    new URLSearchParams(location.search).has("error")
-      ? "No se pudo iniciar sesión con Google."
-      : "",
+    reason === "state_mismatch" || reason === "state_not_found"
+      ? "Este intento de inicio de sesión ya no es válido. Vuelve a intentarlo con Google desde esta pestaña."
+      : reason !== null
+        ? "No se pudo iniciar sesión con Google."
+        : "",
   );
   const [redirecting, setRedirecting] = useState(false);
+  useEffect(() => {
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) setRedirecting(false);
+    }
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
   async function submit(fields: Fields) {
     setMessage("");
     try {
@@ -42,6 +52,7 @@ export function AuthForm({
     }
   }
   async function social() {
+    setMessage("");
     setRedirecting(true);
     try {
       const result = await authenticate("/auth/sign-in/social", {
@@ -96,7 +107,9 @@ export function AuthForm({
         <button disabled={redirecting} onClick={social}>
           {redirecting
             ? "Iniciando el servidor y abriendo Google…"
-            : "Continuar con Google"}
+            : reason !== null
+              ? "Reintentar con Google"
+              : "Continuar con Google"}
         </button>
         {message && <p role="alert">{message}</p>}
       </section>
@@ -122,7 +135,11 @@ export function AuthForm({
         <button>{isSubmitting ? "Un momento…" : title}</button>
         {google && (
           <button type="button" className="secondary" onClick={social}>
-            {redirecting ? "Abriendo Google…" : "Continuar con Google"}
+            {redirecting
+              ? "Abriendo Google…"
+              : reason !== null
+                ? "Reintentar con Google"
+                : "Continuar con Google"}
           </button>
         )}
       </fieldset>

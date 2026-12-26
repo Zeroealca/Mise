@@ -576,3 +576,112 @@ test(
     assert.equal((await call("sync/pull")).status, 401);
   },
 );
+
+test(
+  "Google state through gateway: concurrent starts, missing cookie, cancellation and replay",
+  { skip: !process.env.TEST_DATABASE_URL },
+  async (t) => {
+    Object.assign(process.env, config, {
+      VERCEL_ENV: "production",
+      MISE_API_ORIGIN: "https://test.onrender.com",
+      MISE_WEB_ORIGIN: origin,
+    });
+    const app = await createServer();
+    t.after(() => app.close());
+    await app.listen(0, "127.0.0.1");
+    const base = await app.getUrl();
+    const network = globalThis.fetch;
+    t.mock.method(globalThis, "fetch", (url, options) => {
+      assert.ok(url.startsWith(process.env.MISE_API_ORIGIN + "/api/"));
+      return network(
+        base + url.slice(process.env.MISE_API_ORIGIN.length),
+        options,
+      );
+    });
+    const call = (path, cookie = "", body) =>
+      proxy.fetch(
+        new Request(origin + "/api/gateway?__misePath=" + path, {
+          headers: {
+            "x-vercel-forwarded-for": "192.0.2.110",
+            cookie,
+            ...(body
+              ? { origin, "content-type": "application/json" }
+              : { "sec-fetch-site": "cross-site" }),
+          },
+          ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+        }),
+      );
+    async function start() {
+      const r = await call("auth/sign-in/social", "", {
+        provider: "google",
+        callbackURL: "/",
+        errorCallbackURL: "/ingresar",
+        disableRedirect: true,
+      });
+      assert.equal(r.status, 200);
+      const cookie = r.headers
+        .getSetCookie()
+        .find((c) => c.startsWith("__Secure-better-auth.state="));
+      assert.ok(cookie);
+      const attributes = cookie.split("; ").slice(1);
+      for (const attr of [
+        "Max-Age=600",
+        "Path=/",
+        "HttpOnly",
+        "Secure",
+        "SameSite=Lax",
+      ])
+        assert.ok(attributes.includes(attr));
+      assert.ok(!attributes.some((a) => /^domain=/i.test(a)));
+      const url = new URL((await r.json()).url);
+      assert.equal(url.origin, "https://accounts.google.com");
+      assert.equal(
+        url.searchParams.get("redirect_uri"),
+        origin + "/api/auth/callback/google",
+      );
+      return {
+        path:
+          "auth/callback/google&error=access_denied&state=" +
+          encodeURIComponent(url.searchParams.get("state")),
+        cookie: cookie.split(";")[0],
+      };
+    }
+    async function check(path, cookie, reason) {
+      const r = await call(path, cookie);
+      assert.equal(r.status, 302);
+      assert.match(r.headers.get("cache-control"), /no-store/);
+      assert.ok(
+        !r.headers.getSetCookie().some((c) => c.includes("session_token=")),
+      );
+      assert.ok(
+        new URL(r.headers.get("location"), origin).href ===
+          origin + "/ingresar?error=" + reason,
+      );
+      return r;
+    }
+    const [first, last] = await Promise.all([start(), start()]);
+    await check(first.path, "", "state_mismatch");
+    await check(first.path, last.cookie, "state_mismatch");
+    const cancelled = await check(last.path, last.cookie, "access_denied");
+    assert.ok(
+      cancelled.headers
+        .getSetCookie()
+        .some((c) => c.includes("state=") && c.includes("Max-Age=0")),
+    );
+    await check(last.path, last.cookie, "state_mismatch");
+    // Even a client retaining the signed cookie cannot extend server expiry.
+    const expired = Date.now() + 601_000;
+    t.mock.method(Date, "now", () => expired);
+    await check(first.path, first.cookie, "state_mismatch");
+    await check(
+      "auth/error&error=state_mismatch&next=https://other.example",
+      "",
+      "state_mismatch",
+    );
+    await check(
+      "auth/error&error=unknown&error_description=ignored",
+      "",
+      "oauth",
+    );
+  },
+);

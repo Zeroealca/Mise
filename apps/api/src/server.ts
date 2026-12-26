@@ -21,7 +21,6 @@ const paths = new Set([
   "GET /api/auth/get-session",
   "POST /api/auth/sign-in/social",
   "GET /api/auth/callback/google",
-  "GET /api/auth/error",
   "POST /api/auth/change-password",
 ]);
 
@@ -79,6 +78,14 @@ export async function createServer() {
     )
       return res.writeHead(403).end();
     if (!path.startsWith("/api/auth/")) return next();
+    // Old callbacks and bookmarks must recover without reflecting provider input.
+    if (path === "/api/auth/error" && req.method === "GET") {
+      const error = new URLSearchParams(req.url?.split("?")[1]).get("error");
+      const reason = error === "state_mismatch" ? "state_mismatch" : "oauth";
+      return res
+        .writeHead(302, { Location: "/ingresar?error=" + reason })
+        .end();
+    }
     if (!(auth.policy ? publicAuth : paths).has(`${req.method} ${path}`)) {
       res.writeHead(404).end();
       return;

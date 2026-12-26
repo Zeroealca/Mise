@@ -256,6 +256,7 @@ La entrada de F6.0 anterior registra el estado al terminar la inspección. El pr
 - F6.3 · Planificación.
 - F6.4 · Compras y PDF. Pendiente [V83-02](VERIFY-F8.3.md#v83-02--p3--f52-depende-del-momento-del-acuse). Revisar la propuesta de total al recibir el acuse propio del cambio de nombre y probar ambas secuencias de apertura del editor.
 - F6.5 · Perfil, sincronización y recuperación. Revisar también respaldo y contexto de conflictos.
+  - [ ] Actualizar la PWA con un toque. Coordinar la activación y la recarga entre pestañas sin exigir su cierre manual. Conservar formularios, sesión y cambios pendientes, incluida la cola offline. Si alguna pestaña no puede preservar su trabajo, aplazar la recarga y avisar al usuario.
 - F6.6 · Auditoría integral y aceptación. Incluir accesibilidad, seguridad, modo oscuro, responsive, dispositivos físicos, PWA, actualización y recorridos con cortes de red. Revisar [señales redundantes](VERIFY-F8.3.md#señales-ordinarias-y-consumo) al coincidir visibilidad y foco, preservando la revalidación de F81-02.
 - F6.7 · Preparación y despliegue. Conservar las validaciones pendientes de Vercel, Render, Neon, proxy, cookies y OAuth. Requiere autorización expresa antes de desplegar.
 
@@ -318,3 +319,10 @@ Se prioriza preparar el despliegue personal. F6.2–F6.5 se aplazan hasta despu�
   - [ ] Antes de publicar, completar dispositivos físicos y auditoría externa. Con autorización, comprobar volumen y respaldo reales, proxy, OAuth, cachés, registros y drenaje de clientes antiguos antes de activar. Ver procedimiento de F8.4B.
 
 Las validaciones técnicas futuras usarán PostgreSQL 17 local, aislado y desechable con datos sintéticos. F7.1.3 queda aplazada indefinidamente y F6.2–F6.6 hasta finalizar F8. La base Neon habitual es producción y queda excluida de pruebas y experimentos.
+
+### Google OAuth · recuperación local
+
+- Antes del cambio, repetir un callback consumido con Better Auth 1.7.30 produjo 302 a `/api/auth/error?error=state_mismatch` y 404 por la lista de rutas de producción. Con verificación existente y cookie ausente o sustituida, el destino fue `/ingresar`. El incidente de Android no distingue entre verificación consumida, eliminada u otro estado desconocido.
+- Se configuró el destino de respaldo, la recuperación de enlaces antiguos y el reintento explícito. Cookie firmada de 300 a 600 segundos, igual que la verificación. Dos pestañas aún comparten una cookie y solo el intento que coincide puede continuar.
+- Node 24.14.0, PostgreSQL 17 desechable, gateway local, Google simulado y Chrome 159. Lint, tipos y build web correctos. 26/26 en auth y production de API y web, 2/2 offline. Repetición de producción API 6/6 con expiración simulada.
+- [ ] Validar en Chrome Android físico, con Google y la infraestructura real, tras autorización de publicación. Sin despliegue.

@@ -101,3 +101,40 @@ test("Chrome cold first access keeps waiting past 12s and offers only Google", a
   assert.equal(new URL(page.url()).pathname, "/ingresar");
   assert.equal(await page.locator("input, a[href='/registro']").count(), 0);
 });
+
+test("mobile Google recovery starts a fresh sign-in on explicit retry", async (t) => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    serviceWorkers: "block",
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  });
+  let starts = 0;
+  await page.route("**/*", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/workspaces/access")
+      return route.fulfill({ status: 401 });
+    if (path === "/api/providers")
+      return route.fulfill({ json: { google: true, googleOnly: true } });
+    if (path === "/api/auth/sign-in/social") {
+      starts++;
+      return route.fulfill({
+        json: { url: "https://accounts.google.com/mock" },
+      });
+    }
+    if (path === "/mock") return route.fulfill({ body: "Google" });
+    if (path.startsWith("/assets/") || path === "/ingresar")
+      return route.fulfill({
+        path: "apps/web/dist" + (path === "/ingresar" ? "/index.html" : path),
+      });
+    return route.abort();
+  });
+  await page.goto("https://mise.example/ingresar?error=state_mismatch");
+  await page.getByText(/ya no es válido/).waitFor({ timeout: 5000 });
+  assert.equal(starts, 0);
+  await page.getByRole("button", { name: "Reintentar con Google" }).tap();
+  await page.waitForURL("https://accounts.google.com/mock", { timeout: 5000 });
+  assert.equal(starts, 1);
+});
