@@ -326,3 +326,11 @@ Las validaciones técnicas futuras usarán PostgreSQL 17 local, aislado y desech
 - Se configuró el destino de respaldo, la recuperación de enlaces antiguos y el reintento explícito. Cookie firmada de 300 a 600 segundos, igual que la verificación. Dos pestañas aún comparten una cookie y solo el intento que coincide puede continuar.
 - Node 24.14.0, PostgreSQL 17 desechable, gateway local, Google simulado y Chrome 159. Lint, tipos y build web correctos. 26/26 en auth y production de API y web, 2/2 offline. Repetición de producción API 6/6 con expiración simulada.
 - [ ] Validar en Chrome Android físico, con Google y la infraestructura real, tras autorización de publicación. Sin despliegue.
+
+## Planificador · Variedad de proteínas
+
+Generación, regeneración y sustitución aleatoria priorizan evitar la misma familia en días contiguos para la misma comida y luego equilibrar frecuencias del plan. La clasificación local usa nombres del catálogo y fichas históricas. Puede dejar recetas ambiguas sin clasificar. La preferencia nunca excluye una opción válida.
+
+Pasaron `pnpm lint`, `pnpm typecheck` y `node --test apps/api/test/plans.test.mjs` (11 aprobadas, 4 de PostgreSQL omitidas). Se probaron clasificación, rotación, escasez y vecinos conservados entre semanas. Tras compilar con `pnpm test:offline`, el sandbox bloqueó el servidor local. Al repetir `node --test apps/web/test/offline.mjs apps/web/test/f2-browser.mjs` con permiso, pasaron ambas pruebas generales offline.
+
+Verificación posterior con Node 24.14.0 y PostgreSQL 17 desechable en memoria. Se inicializó el esquema vacío con Prisma y las definiciones de disparadores e índices parciales, sin ejecutar migraciones. Pasaron las 16 pruebas de `node --test apps/api/test/plans.test.mjs`, incluidas las cuatro omitidas antes y la subprueba de miembro. Se comprobó el desempate por título, la ambigüedad de dos proteínas y la prioridad de ambos vecinos sobre la frecuencia global.

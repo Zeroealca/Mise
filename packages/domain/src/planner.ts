@@ -1,3 +1,4 @@
+import { mainProtein } from "./protein.js";
 export const meals = ["BREAKFAST", "LUNCH", "DINNER"] as const;
 export type Meal = (typeof meals)[number];
 export const rules = {
@@ -7,7 +8,12 @@ export const rules = {
 };
 type Rule = keyof typeof rules;
 type Slot = { id: string; date: string; meal: Meal; locked: boolean };
-type Candidate = { recipeId: string; categories: Meal[] };
+type Candidate = {
+  name?: string;
+  names?: string[];
+  recipeId: string;
+  categories: Meal[];
+};
 export class PlanningError extends Error {}
 export function calendar(start: string, offset: number) {
   const date = new Date(start + "T00:00:00Z");
@@ -66,11 +72,24 @@ export function assign<T extends Candidate>(
   const span = rule === "NO_REPEAT_WEEK" ? perWeek : entries.length;
   const unique = rule !== "ALLOW_REPEAT";
   const catalog = [...new Map(pool.map((r) => [r.recipeId, r])).values()];
+  const editable = entries.map((e, i) => !e.locked && within(i));
+  const usage = new Map<string, number>();
+  const assigned: (string | undefined)[] = [];
+  function record(i: number, protein: string | undefined) {
+    assigned[i] = protein;
+    if (protein) usage.set(protein, (usage.get(protein) ?? 0) + 1);
+  }
+  // Include future locks and both edges of a partial regeneration.
+  entries.forEach((_, i) => {
+    if (!editable[i]) record(i, mainProtein(previous[i]!));
+  });
+  const proteins = new Map(catalog.map((r) => [r, mainProtein(r)]));
+  const day = perWeek / 7;
   for (let start = 0; start < entries.length; start += span) {
     const fixed = new Set<string>(),
       open: number[] = [];
     for (let i = start; i < Math.min(start + span, entries.length); i++) {
-      if (!entries[i]!.locked && within(i)) open.push(i);
+      if (editable[i]) open.push(i);
       else if (unique) {
         const id = previous[i]!.recipeId;
         if (fixed.has(id))
@@ -101,10 +120,6 @@ export function assign<T extends Candidate>(
             " platos. Añade recetas o revisa la regla y los bloqueos.",
         );
     }
-    for (let j = open.length - 1; j > 0; j--) {
-      const k = Math.floor(random() * (j + 1));
-      [open[j], open[k]] = [open[k]!, open[j]!];
-    }
     for (const i of open) {
       const meal = bit(entries[i]!.meal);
       // Do not consume the last candidate of a tight subset outside this meal.
@@ -117,28 +132,39 @@ export function assign<T extends Candidate>(
       );
       const old = previous[i]?.recipeId;
       const count = valid.reduce((n, k) => n + buckets[k]!.length, 0);
-      const excluded =
-        old && count > 1
-          ? valid.find((k) => buckets[k]!.some((r) => r.recipeId === old))
-          : undefined;
-      let pick = Math.floor(random() * (count - (excluded ? 1 : 0)));
+      // Unknowns tie with an average family instead of always winning at zero uses.
+      const average = usage.size
+        ? [...usage.values()].reduce((a, b) => a + b, 0) / usage.size
+        : 0;
+      let best = Infinity;
+      const ties: [number, number][] = [];
       for (const k of valid) {
-        const list = buckets[k]!;
-        const size = list.length - Number(k === excluded);
-        if (pick >= size) {
-          pick -= size;
-          continue;
-        }
-        if (k === excluded && pick >= list.findIndex((r) => r.recipeId === old))
-          pick++;
-        result[i] = list[pick]!;
-        if (unique) {
-          list[pick] = list.at(-1)!;
-          list.pop();
-          for (const m of masks)
-            slack[m] = slack[m]! + Number(!!(m & meal)) - Number(!!(m & k));
-        }
-        break;
+        buckets[k]!.forEach((recipe, index) => {
+          if (count > 1 && recipe.recipeId === old) return;
+          const protein = proteins.get(recipe);
+          let rank = average;
+          if (protein) {
+            const adjacent =
+              Number(assigned[i - day] === protein) +
+              Number(assigned[i + day] === protein);
+            rank = adjacent * (entries.length + 1) + (usage.get(protein) ?? 0);
+          }
+          if (rank < best) {
+            best = rank;
+            ties.length = 0;
+          }
+          if (rank === best) ties.push([k, index]);
+        });
+      }
+      const [k, pick] = ties[Math.floor(random() * ties.length)]!;
+      const list = buckets[k]!;
+      result[i] = list[pick]!;
+      record(i, proteins.get(list[pick]!));
+      if (unique) {
+        list[pick] = list.at(-1)!;
+        list.pop();
+        for (const m of masks)
+          slack[m] = slack[m]! + Number(!!(m & meal)) - Number(!!(m & k));
       }
     }
   }

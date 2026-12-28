@@ -887,3 +887,73 @@ test(
     );
   },
 );
+
+import { mainProtein } from "../../../packages/domain/dist/protein.js";
+
+test("Protein classification uses catalog names and conservative title tie breaks", () => {
+  const classify = (names, name = "Guiso") => mainProtein({ names, name });
+  assert.equal(classify(["Pechuga de POLLO", "Huevo"]), "chicken");
+  assert.equal(classify(["Atún al agua", "Salmón"]), "fish");
+  assert.equal(classify(["Carne molida de cerdo"]), "pork");
+  assert.equal(classify(["Caldo de pollo", "Lentejas"]), "legumes");
+  assert.equal(classify(["Pollo", "Garbanzos"], "Pollo al horno"), "chicken");
+  assert.equal(classify(["Pollo", "Garbanzos"]), undefined);
+  assert.equal(
+    classify(["Garbanzos", "Pollo"], "Pollo con garbanzos"),
+    undefined,
+  );
+  assert.equal(classify(["Pollo", "Huevo"], "Huevos rellenos"), "egg");
+  assert.equal(
+    classify(["Porotos verdes", "Salsa de pescado", "Repollos"], "Pollo"),
+    undefined,
+  );
+});
+
+test("Protein rotation balances families across weeks with unequal recipe pools", () => {
+  const recipes = ["Pollo", "Pollo", "Pollo", "Pavo", "Atún"].map((name) => ({
+    ...source(),
+    names: [name],
+  }));
+  const settings = { ...free, weeks: 3, meals: ["LUNCH"] };
+  const p = make(settings, recipes);
+  const sequence = p.entries.map((e) => mainProtein(p.snapshots[e.snapshot]));
+  for (const family of ["chicken", "turkey", "fish"])
+    assert.equal(sequence.filter((x) => x === family).length, 7);
+  assert.ok(sequence.every((x, i) => x !== sequence[i - 1]));
+  assert.equal(make(settings, recipes.slice(0, 1)).entries.length, 21);
+});
+
+test("Random replacement and partial regeneration consider both fixed neighbors across weeks", () => {
+  const settings = { ...free, weeks: 2, meals: ["LUNCH"] };
+  const [old, left, right, other] = ["Tofu", "Pollo", "Pavo", "Atún"].map(
+    (name) => ({ ...source(), names: [name] }),
+  );
+  const p = make(settings, [old]);
+  // Fish is already more frequent, so frequency alone would pick a neighbor.
+  p.snapshots.push(left, right, other);
+  p.entries[0].snapshot = 3;
+  p.entries[1].snapshot = 3;
+  p.entries[6].snapshot = 1;
+  p.entries[8].snapshot = 2;
+  p.entries[8].locked = true;
+  const options = [
+    { ...left, recipeId: uuid() },
+    { ...right, recipeId: uuid() },
+    other,
+  ];
+  for (const q of [
+    replace(p, 7, options, () => 0),
+    generate(
+      settings,
+      options,
+      () => 0,
+      uuid,
+      p,
+      (i) => i === 7 || i === 8,
+    ),
+  ]) {
+    const expected = ids(p);
+    expected[7] = other.recipeId;
+    assert.deepEqual(ids(q), expected);
+  }
+});
