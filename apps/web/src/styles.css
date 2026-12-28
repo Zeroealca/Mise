@@ -619,3 +619,467 @@ header .kitchen-name {
 .kitchen h3:not(.kitchen-name) {
   color: var(--accent);
 }
+
+/* Recetario y calendario */
+.book.library {
+  max-width: none;
+}
+.library,
+.agenda,
+.composer .book {
+  gap: 0.75rem;
+  align-content: start;
+}
+.library nav:first-child {
+  max-width: 26rem;
+  background: var(--secondary);
+  padding: 0.25rem;
+  border-radius: 1rem;
+}
+.library nav:first-child .secondary {
+  border: none;
+}
+.toolbar,
+.order,
+.suggestions,
+.meal-controls,
+.plan-tools,
+.jump,
+.savebar,
+.weekbar,
+.chip,
+.choices label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.toolbar,
+.suggestions,
+.savebar,
+.meal-controls,
+.choices {
+  flex-wrap: wrap;
+}
+.toolbar,
+.weekbar {
+  justify-content: space-between;
+}
+.toolbar button,
+.suggestions button,
+.order button {
+  width: auto;
+}
+.toolbar button,
+.plan-tools button,
+.meal-controls,
+.chip,
+.order,
+.choices label,
+.jump button {
+  font-size: 0.875rem;
+}
+.toolbar > div {
+  min-width: 0;
+}
+.collection,
+.days,
+.columns,
+.config,
+.searchbar {
+  display: grid;
+  gap: 0.75rem;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.collection {
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  align-items: stretch;
+}
+.tile,
+.book .catalog-row {
+  padding: 0.875rem 1rem;
+}
+.tile {
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+}
+.tile:enabled:hover,
+.history .dish-title:hover {
+  background: var(--secondary);
+}
+.tile .eyebrow,
+.meal-row .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  vertical-align: middle;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+}
+.tile svg {
+  margin-right: 0.45rem;
+}
+.dish-title,
+.meal-row > details:first-of-type > summary {
+  display: block;
+  font: 600 1.28rem/1.3 var(--font-serif);
+  margin: 0.3rem 0;
+}
+.tile span:last-child,
+.agenda small,
+.config label,
+.composer label {
+  font-size: 0.875rem;
+}
+.tile span:last-child {
+  color: var(--muted-foreground);
+}
+.draft {
+  color: var(--warning);
+}
+.book .catalog-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+  padding-block: 0.5rem;
+}
+.catalog-row > div {
+  min-width: 0;
+}
+.history .dish-title {
+  text-align: left;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.servings {
+  display: grid;
+  grid-template-columns: 1fr 2.875rem minmax(4rem, 6rem) 2.875rem;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.6rem;
+}
+.servings input {
+  margin: 0;
+  padding-inline: 0.3rem;
+  text-align: center;
+}
+.servings label {
+  font-size: 0.88rem;
+}
+.columns li {
+  padding-block: 0.55rem;
+  border-bottom: 1px solid var(--border);
+}
+.columns li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+.jump,
+.savebar,
+.weekbar {
+  position: sticky;
+  z-index: 4;
+  background: var(--background);
+  padding-block: 0.4rem;
+}
+.jump,
+.weekbar {
+  top: 0;
+}
+.savebar {
+  bottom: 0;
+  border-top: 1px solid var(--border);
+}
+.savebar [role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+.savebar button {
+  flex: 1;
+}
+.composer :is(input, textarea, select),
+.columns h3,
+.agenda :is(button, summary, select) {
+  scroll-margin-block: 5rem;
+}
+.choices {
+  display: flex;
+  gap: 0.4rem;
+}
+.choices legend {
+  margin-bottom: 0.3rem;
+}
+.choices label,
+.chip {
+  padding: 0.3rem 0.6rem;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.choices label:has(:checked),
+.chip:has(:checked) {
+  background: var(--secondary);
+  border-color: var(--primary);
+}
+.composer article {
+  padding: 0.75rem;
+  gap: 0.4rem;
+  border-radius: var(--radius-control);
+}
+.order {
+  justify-content: end;
+}
+.order button {
+  min-width: 2.875rem;
+}
+.order button:last-child {
+  color: var(--destructive);
+  border: none;
+}
+.suggestions button {
+  font-size: 0.875rem;
+}
+.config {
+  padding: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.config > :not(label),
+.config > label:first-child,
+.config > label:has(select) {
+  grid-column: 1/-1;
+}
+.config > label:has(input[type="date"]) {
+  grid-column: 1/-1;
+}
+.config p,
+.meal-row .eyebrow {
+  color: var(--accent);
+}
+.plan-tools button {
+  padding: 0.3rem;
+  font-size: 0.82rem;
+}
+.weekbar {
+  background: var(--secondary);
+  border-radius: 1rem;
+  padding: 0.3rem;
+}
+.weekbar button {
+  width: 3rem;
+  border: 0;
+  font-size: 1.25rem;
+}
+.week-choice {
+  position: relative;
+  padding: 0.75rem;
+  cursor: pointer;
+}
+.week-choice:after {
+  content: " ⌄";
+}
+.week-choice select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  height: 100%;
+}
+.week-choice:focus-within {
+  outline: 3px solid var(--focus-ring);
+}
+.days {
+  grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
+}
+.days article {
+  gap: 0.45rem;
+}
+.days h3 {
+  text-transform: capitalize;
+}
+.meal-row {
+  border-top: 1px solid var(--border);
+  padding-top: 0.7rem;
+  position: relative;
+}
+.meal-row > details > summary {
+  text-decoration: none;
+  padding: 0.2rem 0;
+  min-height: 2.75rem;
+}
+.meal-row > details > summary:after {
+  content: " ›";
+  color: var(--accent);
+}
+.meal-row > details[open] > summary:after {
+  content: " ⌄";
+}
+.meal-controls {
+  gap: 0.25rem;
+  justify-content: space-between;
+}
+.meal-controls > button {
+  width: auto;
+  border: 0;
+}
+.meal-controls details {
+  flex: 1;
+  text-align: right;
+}
+.meal-controls details[open] {
+  flex-basis: 100%;
+}
+.meal-controls summary {
+  padding-inline: 0.5rem;
+}
+.meal-controls details[open] summary {
+  text-align: left;
+}
+@media (min-width: 42rem) {
+  .searchbar {
+    grid-template-columns: 1fr minmax(18rem, 40%);
+  }
+  .config {
+    grid-template-columns: 2fr 1fr 1fr;
+    padding: 1.5rem;
+  }
+  .config > label:has(input[type="date"]) {
+    grid-column: auto;
+  }
+  .composer {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .composer > * {
+    grid-column: 1/-1;
+  }
+  .composer > label:first-of-type,
+  .composer > fieldset {
+    grid-column: auto;
+  }
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .jump {
+    display: none;
+  }
+  .savebar {
+    justify-content: end;
+  }
+  .savebar button {
+    flex: none;
+    width: auto;
+  }
+  .plan-tools button {
+    width: auto;
+    padding-inline: 1rem;
+  }
+  .servings,
+  .weekbar {
+    max-width: 32rem;
+    width: 100%;
+  }
+}
+#week-start {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.plan-feedback {
+  position: sticky;
+  top: 4rem;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.875rem;
+}
+.plan-feedback button {
+  width: auto;
+  flex: none;
+}
+.meal-controls > button[aria-pressed="true"] {
+  background: var(--secondary);
+}
+@media (width < 24rem) {
+  .shell > header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.2rem;
+  }
+  header .kitchen-name {
+    grid-column: 1/-1;
+    text-align: right;
+  }
+  .config {
+    padding: 0.75rem;
+  }
+}
+@media (min-width: 23rem) {
+  .composer .choices label {
+    padding-inline: 0.35rem;
+    gap: 0.25rem;
+  }
+}
+.shell > header {
+  padding-left: 0.6rem;
+}
+.indicator:has(.block) {
+  min-width: min(7rem, 32vw);
+}
+.catalog-row button {
+  width: auto;
+  font-size: 0.875rem;
+}
+.catalog-row summary {
+  font-size: 0.875rem;
+}
+.catalog-row > div:first-child {
+  flex: 1 1 6rem;
+}
+.config > label:has(input[type="number"]) {
+  align-self: end;
+}
+.book h2[tabindex="-1"]:focus {
+  outline: none;
+}
+@media (width < 42rem) {
+  .config:not(:has(input[type="date"])) > label:has(input[type="number"]) {
+    grid-column: 1/-1;
+  }
+}
+@media (min-width: 23rem) {
+  .composer .line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  .line > label:first-child,
+  .line > .grid {
+    grid-column: 1/-1;
+  }
+  .line .order {
+    gap: 0.2rem;
+  }
+}
+
+.recipe-part {
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  padding: 1rem;
+  min-width: 0;
+}
+.recipe-part summary,
+.library h4 {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  margin-block: 0.5rem;
+}
+.recipe-part summary {
+  cursor: pointer;
+}

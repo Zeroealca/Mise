@@ -37,6 +37,7 @@ export default {
       "x-mise-sync",
       "x-mise-context",
       "x-mise-plan",
+      "x-mise-sections",
       "sec-fetch-site",
     ]) {
       const value = request.headers.get(name);

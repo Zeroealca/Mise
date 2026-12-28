@@ -203,6 +203,7 @@ model Recipe {
   updatedAt   DateTime           @updatedAt @db.Timestamptz(3)
   deletedAt   DateTime?          @db.Timestamptz(3)
   ingredients RecipeIngredient[]
+  sections    RecipeSection[]
   steps       RecipeStep[]
   snapshots   PlanSnapshot[]
 
@@ -212,6 +213,8 @@ model Recipe {
 }
 
 model RecipeIngredient {
+  sectionId String? @db.Uuid
+  section RecipeSection? @relation(fields: [workspaceId, recipeId, sectionId], references: [workspaceId, recipeId, id], onDelete: NoAction, onUpdate: NoAction)
   workspaceId  String     @db.Uuid
   recipeId     String     @db.Uuid
   recipe       Recipe     @relation(fields: [workspaceId, recipeId], references: [workspaceId, id], onDelete: Cascade)
@@ -230,6 +233,8 @@ model RecipeIngredient {
 }
 
 model RecipeStep {
+  sectionId String? @db.Uuid
+  section RecipeSection? @relation(fields: [workspaceId, recipeId, sectionId], references: [workspaceId, recipeId, id], onDelete: NoAction, onUpdate: NoAction)
   workspaceId String @db.Uuid
   recipeId    String @db.Uuid
   recipe      Recipe @relation(fields: [workspaceId, recipeId], references: [workspaceId, id], onDelete: Cascade)
@@ -316,4 +321,19 @@ model ShoppingItem {
   @@id([workspaceId, id])
   @@index([workspaceId, planId, listId])
   @@map("shopping_items")
+}
+
+model RecipeSection {
+  workspaceId String @db.Uuid
+  recipeId String @db.Uuid
+  recipe Recipe @relation(fields: [workspaceId, recipeId], references: [workspaceId, id], onDelete: Cascade)
+  id String @db.Uuid
+  name String
+  position Int
+  ingredients RecipeIngredient[]
+  steps RecipeStep[]
+
+  @@id([workspaceId, recipeId, id])
+  @@unique([workspaceId, recipeId, position])
+  @@map("recipe_sections")
 }

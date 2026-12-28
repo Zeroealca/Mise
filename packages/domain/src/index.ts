@@ -1,15 +1,8 @@
+import { rational } from "./quantity.js";
+export { validQuantity } from "./quantity.js";
 export const normalizeName = (name: string) =>
   name.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase();
 
-function rational(value: string) {
-  if (!/^\d{1,12}(?:[.,/]\d{1,12})?$/.test(value)) return null;
-  const [whole, part = ""] = value.split(/[.,/]/);
-  const fraction = value.includes("/");
-  const n = BigInt(fraction ? whole! : whole + part);
-  const d = fraction ? BigInt(part) : 10n ** BigInt(part.length);
-  return n && d ? { n, d } : null;
-}
-export const validQuantity = (value: string) => !!rational(value);
 export function scale(value: string | null, base: number, target: number) {
   if (value === null) return "Al gusto";
   const ratio = rational(value);
@@ -123,3 +116,4 @@ export function displayAmount(value: string, unit: string) {
     return reduced(n, d * 1000n) + " " + (unit === "g" ? "kg" : "L");
   return (value + " " + unit).trim();
 }
+export * from "./quick-entry.js";

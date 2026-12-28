@@ -56,8 +56,14 @@ export async function persist(
       await tx.recipe.update({ where, data: meta });
       return;
     }
-    const { ingredients, steps, calories, pendingReview, ...fields } =
-      recipeSchema.parse(payload);
+    const {
+      sections = [],
+      ingredients,
+      steps,
+      calories,
+      pendingReview,
+      ...fields
+    } = recipeSchema.parse(payload);
     const ids = [...new Set(ingredients.map((i) => i.ingredientId))];
     if (
       (await tx.ingredient.count({
@@ -79,6 +85,11 @@ export async function persist(
     const parent = { workspaceId, recipeId: id };
     await tx.recipeIngredient.deleteMany({ where: parent });
     await tx.recipeStep.deleteMany({ where: parent });
+    await tx.recipeSection.deleteMany({ where: parent });
+    if (sections.length)
+      await tx.recipeSection.createMany({
+        data: sections.map((s) => ({ ...parent, ...s })),
+      });
     await tx.recipeIngredient.createMany({
       data: ingredients.map(({ note, ...i }) => ({
         ...parent,

@@ -66,6 +66,7 @@ test("production proxy preserves OAuth, strips forged headers and refuses previe
         origin,
         "x-vercel-forwarded-for": "192.0.2.1",
         "x-mise-ip": "bogus",
+        "x-mise-sections": "1",
         "x-forwarded-for": "fake",
         "x-mise-proxy": "bad",
         cookie: "test=1",
@@ -79,6 +80,7 @@ test("production proxy preserves OAuth, strips forged headers and refuses previe
     );
     assert.equal(options.headers.get("x-mise-ip"), "192.0.2.1");
     assert.equal(options.headers.get("x-mise-proxy"), key);
+    assert.equal(options.headers.get("x-mise-sections"), "1");
     assert.equal(options.headers.get("cookie"), "test=1");
     assert.equal(options.headers.get("origin"), origin);
     assert.equal(options.headers.get("x-forwarded-for"), null);

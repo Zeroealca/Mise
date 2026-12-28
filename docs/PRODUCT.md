@@ -37,3 +37,9 @@ La [importación incremental](F4.2.md#importación-incremental) omite las coinci
 Desde un plan se puede elegir día, semana desde el inicio del plan, intervalo inclusivo o duración completa. Cada intervalo tiene su propio progreso. Los ingredientes aparecen por orden alfabético, sin exigir categorías de supermercado. Se permite copiar la lista, apartar necesidades, anotar la cantidad total comprada y mantener productos manuales. Los sobrantes se conservan aunque cambie la demanda. Editar compras deja intacto el plan.
 
 La impresión local A4 ofrece calendario, compras y fichas históricas. El respaldo portátil cubre los datos visibles guardados. Importar crea copias tras una vista previa. Ver [F5](F5.md).
+
+## Secciones opcionales de recetas
+
+«+ Agregar sección» crea un bloque plegable con nombre, ingredientes y preparación. Los elementos previos quedan en General. Cada bloque permite ordenar ingredientes y pasos por separado, moverlos a otra sección y cambiar el orden de los bloques. Al quitar una sección se puede mover su contenido a General o confirmar su eliminación. Los pasos se numeran desde uno en cada bloque.
+
+Una sección puede tener solo ingredientes o solo pasos. Se evalúan los requisitos de planificación para la receta completa. Todas las secciones comparten porciones, kcal y categorías. El planificador considera el plato una sola vez para las reglas de repetición y usa todos sus ingredientes para estimar la familia de proteína. Compras consolida las cantidades compatibles entre secciones.

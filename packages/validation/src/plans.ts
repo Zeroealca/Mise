@@ -13,7 +13,7 @@ export {
 const uuid = z.uuid().toLowerCase();
 const positive = z.int().positive().max(2147483647);
 const snapshot = recipeSchema
-  .extend({
+  .safeExtend({
     recipeId: uuid,
     version: positive,
     names: z.array(z.string().trim().min(1).max(120)),

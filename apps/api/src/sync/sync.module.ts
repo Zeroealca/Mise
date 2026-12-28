@@ -37,6 +37,11 @@ import { PrismaModule } from "../database/prisma.module.js";
 import { SyncService } from "./sync.service.js";
 const syncDocs = makeSyncDocs();
 @ApiHeader({
+  name: "X-Mise-Sections",
+  required: false,
+  description: "1 para leer recetas y fichas con secciones",
+})
+@ApiHeader({
   name: "X-Mise-Sync",
   required: true,
   description: "Protocolo 3 con membershipId obligatorio",
@@ -64,6 +69,7 @@ class SyncController {
     return {
       session: { sessionId: req.sessionId, expiresAt: req.expiresAt },
       membershipId: data.membershipId,
+      supportsSections: req.headers["x-mise-sections"] === "1",
     };
   }
   private check(req: AuthenticatedRequest) {
@@ -129,7 +135,7 @@ class SyncController {
   @ApiBody({
     schema: syncDocs.push,
     description:
-      "Hasta 20 operaciones independientes, una por agregado. format 1, entity registrada, create/update/delete/restore. shopping guarda un producto por intervalo con listId derivado, bought exacto en g, ml o unidad propia, o booleano sin cantidad. Solo los manuales admiten delete. recipe incluye pasos e ingredientes en orden desde posición 0. ingredient exige normalizedName en NFC, minúsculas y espacios simples. Enviar altas de ingredientes antes de recetas. Solo delete lleva payload nulo. Cantidad decimal o fracción positiva, null para taste. Rechazos duplicate, missing-ingredient e in-use conservan el recibo",
+      "Hasta 20 operaciones independientes, una por agregado. format 1, entity registrada, create/update/delete/restore. shopping guarda un producto por intervalo con listId derivado, bought exacto en g, ml o unidad propia, o booleano sin cantidad. Solo los manuales admiten delete. recipe admite sections con id, name y position, y sectionId opcional en cada línea y paso. Incluye pasos e ingredientes en orden desde posición 0. ingredient exige normalizedName en NFC, minúsculas y espacios simples. Enviar altas de ingredientes antes de recetas. Solo delete lleva payload nulo. Cantidad decimal o fracción positiva, null para taste. Rechazos duplicate, missing-ingredient e in-use conservan el recibo",
   })
   @ApiOkResponse({ schema: syncDocs.results })
   push(@Req() req: AuthenticatedRequest, @Body() body: unknown) {

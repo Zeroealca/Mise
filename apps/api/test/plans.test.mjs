@@ -850,6 +850,17 @@ test(
             .snapshots,
           p.snapshots,
         );
+        const sectionId = uuid();
+        const memberRecipe = {
+          ...recipe,
+          name: "Pan",
+          sections: [{ id: sectionId, name: "Masa", position: 0 }],
+          ingredients: recipe.ingredients.map((line) => ({
+            ...line,
+            sectionId,
+          })),
+          steps: recipe.steps.map((step) => ({ ...step, sectionId })),
+        };
         const results = await sync.push(
           guest.id,
           w,
@@ -860,7 +871,7 @@ test(
               { name: "Trigo", normalizedName: "trigo" },
               1,
             ),
-            op("recipe", s.recipeId, { ...recipe, name: "Pan" }, 1),
+            op("recipe", s.recipeId, memberRecipe, 1),
             op("plan", planId, { ...p, name: "Semana" }, 1),
             op("shopping", id, { ...row, excluded: true, bought: "1/2" }, 3),
           ],
@@ -870,6 +881,64 @@ test(
           results.map((r) => r.status),
           Array(4).fill("applied"),
         );
+        const ownerView = await sync.read(u, w);
+        assert.deepEqual(
+          ownerView.records.find((r) => r.aggregateId === s.recipeId).payload,
+          memberRecipe,
+        );
+        const edit = op("recipe", s.recipeId, recipe, 1);
+        const [conflict] = await push(edit);
+        const legacyScope = {
+          ...(await sync.owner(w)),
+          supportsSections: false,
+        };
+        const upgradeRequired = (e) => e.getStatus() === 426;
+        await assert.rejects(
+          sync.push(u, w, [edit], legacyScope),
+          upgradeRequired,
+        );
+        assert.deepEqual(await push(edit), [conflict]);
+        await assert.rejects(
+          sync.read(
+            u,
+            w,
+            { cursor: bootstrap.nextCursor, limit: 20 },
+            legacyScope,
+          ),
+          upgradeRequired,
+        );
+        const withSections = op("recipe", uuid(), memberRecipe);
+        await assert.rejects(
+          sync.push(u, w, [withSections], legacyScope),
+          upgradeRequired,
+        );
+        assert.equal((await push(withSections))[0].status, "applied");
+        assert.equal(conflict.status, "conflict");
+        assert.deepEqual(conflict.record.payload, memberRecipe);
+        const groupedPlan = make(free, [
+          {
+            ...memberRecipe,
+            recipeId: s.recipeId,
+            version: 2,
+            names: ["Trigo"],
+          },
+        ]);
+        const groupedId = uuid();
+        assert.equal(
+          (await push(op("plan", groupedId, groupedPlan)))[0].status,
+          "applied",
+        );
+        const oldPlan = { ...groupedPlan, snapshots: [s] };
+        assert.ok(planSchema.safeParse(oldPlan).success);
+        await assert.rejects(
+          sync.push(u, w, [op("plan", groupedId, oldPlan, 1)], legacyScope),
+          upgradeRequired,
+        );
+        const after = (await sync.read(u, w)).records.find(
+          (r) => r.aggregateId === groupedId,
+        );
+        assert.equal(after.version, 1);
+        assert.deepEqual(after.payload.snapshots, groupedPlan.snapshots);
         const del = op("recipe", draft.aggregateId, null, 1);
         assert.equal(
           (await sync.push(guest.id, w, [del], scope))[0].status,
@@ -956,4 +1025,81 @@ test("Random replacement and partial regeneration consider both fixed neighbors 
     expected[7] = other.recipeId;
     assert.deepEqual(ids(q), expected);
   }
+});
+
+test("Sections preserve snapshots, consolidated amounts and JSON backups", async (t) => {
+  const { consolidate, recipeSchema, recipeGroups, backupSchema } =
+    await import("@mise/validation");
+  const sections = ["Birria", "Arroz"].map((name, position) => ({
+    name,
+    position,
+    id: uuid(),
+  }));
+  const dish = {
+    ...recipe,
+    sections,
+    ingredients: sections.map(({ id: sectionId }, position) => ({
+      ...recipe.ingredients[0],
+      id: uuid(),
+      sectionId,
+      position,
+    })),
+    steps: [{ ...recipe.steps[0], sectionId: sections[0].id }],
+  };
+  assert.equal(
+    recipeSchema.safeParse({ ...dish, sections: sections.slice(1) }).success,
+    false,
+  );
+  assert.equal(
+    recipeSchema.safeParse({ ...dish, sections: sections.toReversed() })
+      .success,
+    false,
+  );
+  const id = uuid();
+  const plan = make({ ...free, meals: ["LUNCH"], people: 6 }, [
+    { ...dish, recipeId: id, version: 1, names: ["Sal", "Sal"] },
+  ]);
+  assert.equal(plan.snapshots.length, 1);
+  assert.equal(consolidate(plan, plan.start, plan.start)[0].quantity, "4/3");
+  const backup = {
+    format: "mise-workspace-v1",
+    ingredients: [
+      { id: ingredientId, data: { name: "Sal", normalizedName: "sal" } },
+    ],
+    recipes: [{ id, data: dish }],
+    plans: [{ id: uuid(), data: plan }],
+    shopping: [],
+    archivedRecipes: [],
+    archivedIngredients: [],
+  };
+  sections[0].name = "Carne";
+  const saved = backupSchema.parse(JSON.parse(JSON.stringify(backup)));
+  assert.deepEqual(
+    recipeGroups(saved.plans[0].data.snapshots[0]).map((g) => g.name),
+    ["Birria", "Arroz"],
+  );
+  assert.equal(saved.recipes[0].data.sections[0].name, "Carne");
+  const db = new LocalStore({
+    workspace: { id: uuid(), role: "OWNER" },
+    user: { id: uuid() },
+  });
+  t.after(() => db.delete());
+  const batch = await preview(db, JSON.stringify(saved));
+  await commitImport(batch, () => true);
+  const restored = backupSchema.parse(JSON.parse(await exportBackup(db)));
+  const copy = restored.recipes[0];
+  const snapshot = restored.plans[0].data.snapshots[0];
+  assert.notEqual(copy.id, id);
+  assert.equal(snapshot.recipeId, copy.id);
+  assert.notEqual(restored.ingredients[0].id, ingredientId);
+  for (const item of [copy.data, snapshot]) {
+    assert.equal(item.ingredients.length, 2);
+    for (const [index, line] of item.ingredients.entries()) {
+      assert.equal(line.ingredientId, restored.ingredients[0].id);
+      assert.equal(line.sectionId, item.sections[index].id);
+    }
+    assert.equal(item.steps[0].sectionId, item.sections[0].id);
+  }
+  assert.equal(snapshot.sections[0].name, "Birria");
+  assert.equal(copy.data.sections[0].name, "Carne");
 });

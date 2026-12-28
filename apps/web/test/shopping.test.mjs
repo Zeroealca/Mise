@@ -29,6 +29,14 @@ test(
     await input("Paso 1").fill(
       "Mezclar con agua fría. " + "Añadir limón. ".repeat(130),
     );
+    await click("+ Agregar sección");
+    await input("Nombre de la sección").fill("Infusión");
+    for (let i = 0; i < 2; i++)
+      await p
+        .locator("form > .columns")
+        .getByLabel("Mover a")
+        .first()
+        .selectOption({ label: "Infusión" });
     await click("Guardar receta");
     await see("Pendientes: 2");
     await click("Planes");
@@ -72,7 +80,10 @@ test(
       const start = performance.now();
       await click("Imprimir o guardar PDF");
       await p.locator("#print-plan").waitFor({ state: "attached" });
-      assert.equal(await p.locator("#print-plan h4").count(), 1);
+      assert.deepEqual(await p.locator("#print-plan h4").allTextContents(), [
+        "Infusión",
+        "Preparación",
+      ]);
       const pdf = await p.pdf({
         preferCSSPageSize: true,
         ...(process.env.F5_PDF_DIR

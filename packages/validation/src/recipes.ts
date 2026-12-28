@@ -26,10 +26,14 @@ export const ingredientSchema = z
   .refine((i) => normalizeName(i.name) === i.normalizedName);
 const id = z.uuid().toLowerCase();
 const position = z.int().nonnegative();
+function validMeasure(i: { quantity: string | null; unit: string }) {
+  return (i.quantity === null) === (i.unit === "taste" || i.unit === "pending");
+}
 const line = z
   .strictObject({
     id,
     position,
+    sectionId: id.exactOptional(),
     ingredientId: id,
     unit: z.enum(
       Object.keys(units) as [keyof typeof units, ...(keyof typeof units)[]],
@@ -37,19 +41,21 @@ const line = z
     quantity: z.string().refine(validQuantity).nullable(),
     note: z.string().trim().max(300).nullable(),
   })
-  .refine(
-    (i) =>
-      (i.quantity === null) === (i.unit === "taste" || i.unit === "pending"),
-  );
+  .refine(validMeasure);
 const step = z.strictObject({
   id,
   position,
+  sectionId: id.exactOptional(),
   instruction: z.string().trim().min(1).max(2000),
 });
 const ordered = (rows: { id: string; position: number }[]) =>
   rows.every((r, i) => r.position === i) &&
   new Set(rows.map((r) => r.id)).size === rows.length;
-export const recipeSchema = z.strictObject({
+const baseRecipe = z.strictObject({
+  sections: z
+    .array(z.strictObject({ id, name, position }))
+    .refine(ordered)
+    .exactOptional(),
   name,
   categories: z
     .array(z.enum(["BREAKFAST", "LUNCH", "DINNER"]))
@@ -61,7 +67,34 @@ export const recipeSchema = z.strictObject({
   ingredients: z.array(line).refine(ordered),
   steps: z.array(step).refine(ordered),
 });
-export type Recipe = z.infer<typeof recipeSchema>;
+export type Recipe = z.infer<typeof baseRecipe>;
+function validSections(recipe: Recipe) {
+  const ids = new Set(recipe.sections?.map((s) => s.id));
+  return [...recipe.ingredients, ...recipe.steps].every(
+    (row) => !row.sectionId || ids.has(row.sectionId),
+  );
+}
+export const recipeSchema = baseRecipe.refine(validSections);
+
+// Keep global positions for snapshot ingredient names, even after grouping.
+export function recipeGroups(recipe: Recipe) {
+  const group = (name: string) => ({
+    name,
+    ingredients: [] as Recipe["ingredients"],
+    steps: [] as Recipe["steps"],
+  });
+  const general = group(recipe.sections?.length ? "General" : "");
+  const groups = new Map(recipe.sections?.map((s) => [s.id, group(s.name)]));
+  for (const line of recipe.ingredients)
+    (line.sectionId ? groups.get(line.sectionId)! : general).ingredients.push(
+      line,
+    );
+  for (const step of recipe.steps)
+    (step.sectionId ? groups.get(step.sectionId)! : general).steps.push(step);
+  return general.ingredients.length || general.steps.length || !groups.size
+    ? [general, ...groups.values()]
+    : [...groups.values()];
+}
 export type Ingredient = z.infer<typeof ingredientSchema>;
 
 export function missingRecipeInfo(recipe: Recipe) {
@@ -74,7 +107,7 @@ export function missingRecipeInfo(recipe: Recipe) {
   return missing;
 }
 // Keep historical plan snapshots strict even when the editable contract expands.
-export const plannableRecipeSchema = recipeSchema
+export const plannableRecipeSchema = baseRecipe
   .omit({ pendingReview: true })
   .extend({
     ingredients: z
@@ -82,4 +115,28 @@ export const plannableRecipeSchema = recipeSchema
       .min(1)
       .refine(ordered),
     steps: z.array(step).min(1).refine(ordered),
-  });
+  })
+  .refine(validSections);
+
+export const importGroup = z.strictObject({
+  ingredients: z
+    .array(
+      z
+        .strictObject({
+          name,
+          quantity: line.shape.quantity,
+          unit: line.shape.unit,
+          note: line.shape.note.default(null),
+        })
+        .refine(validMeasure),
+    )
+    .default([]),
+  steps: z.array(step.shape.instruction).default([]),
+});
+export const importRecipeSchema = importGroup.extend({
+  ...baseRecipe.pick({ name: true, categories: true, portions: true }).shape,
+  calories: baseRecipe.shape.calories.default(null),
+  sections: z.array(importGroup.extend({ name })).default([]),
+});
+export type ImportedRecipe = z.infer<typeof importRecipeSchema>;
+export { parseIngredients, parseSteps } from "@mise/domain";

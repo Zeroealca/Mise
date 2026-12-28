@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Mise · Recetario y planificación</title>
+    <style>
+      body {
+        font: 1rem/1.5 system-ui;
+        background: #f7f8f3;
+        color: #243b2d;
+        margin: 0 auto;
+        padding: 1rem;
+        max-width: 90rem;
+      }
+      h1 {
+        font: 600 clamp(1.6rem, 4vw, 2.5rem) Georgia;
+        margin: 0.5rem 0;
+      }
+      form,
+      main {
+        display: flex;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      header {
+        text-align: center;
+      }
+      select {
+        font: inherit;
+        padding: 0.65rem;
+        background: white;
+        color: #315d45;
+        border: 1px solid #748475;
+        border-radius: 0.7rem;
+        margin: 0.25rem;
+      }
+      figure {
+        margin: 0;
+        flex: 1;
+        min-width: min(100%, 18rem);
+        max-width: var(--size);
+      }
+      figcaption {
+        color: #98462e;
+        font-weight: 600;
+        padding: 0.8rem 0;
+      }
+      img {
+        width: 100%;
+        box-shadow: 0 2px 18px #243b2d12;
+        border-radius: 1rem;
+        outline: 1px solid #d6e1d4;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Mise · Recetario y planificación</h1>
+      <form>
+        <label
+          >Pantalla
+          <select id="screenChoice">
+            <option value="recetario">Recetario</option>
+            <option value="editor">Editor de recetas</option>
+            <option value="receta">Receta escalada</option>
+            <option value="catalogo">Ingredientes</option>
+            <option value="generar">Nuevo plan</option>
+            <option value="plan">Plan de dos semanas</option>
+            <option value="historial">Mis planes</option>
+          </select></label
+        >
+        <label
+          >Vista
+          <select id="viewport">
+            <option value="320">320 × 640</option>
+            <option value="390" selected>390 × 844</option>
+            <option value="768">768 × 1024 · oscuro</option>
+            <option value="1440">1440 × 940</option>
+          </select></label
+        >
+      </form>
+      <p>
+        Chrome sin conexión · Datos de prueba · Abre cada imagen para verla a
+        tamaño real.
+      </p>
+    </header>
+    <main>
+      <figure>
+        <figcaption>Antes · dbcca6c</figcaption>
+        <a><img alt="Vista anterior" /></a>
+      </figure>
+      <figure>
+        <figcaption>Después · F6.2 y F6.3</figcaption>
+        <a><img alt="Rediseño local" /></a>
+      </figure>
+    </main>
+    <script>
+      const screenChoice = document.querySelector("#screenChoice");
+      const viewport = document.querySelector("#viewport");
+      function render() {
+        document.body.style.setProperty("--size", viewport.value + "px");
+        document.querySelectorAll("img").forEach((image, index) => {
+          const path =
+            (index ? "despues" : "antes") +
+            "/" +
+            screenChoice.value +
+            "-" +
+            viewport.value +
+            ".png";
+          image.src = path;
+          image.parentElement.href = path;
+          image.alt =
+            (index ? "Después · " : "Antes · ") +
+            screenChoice.selectedOptions[0].text +
+            " · " +
+            viewport.value +
+            " px";
+        });
+      }
+      document.querySelector("form").addEventListener("change", render);
+      render();
+    </script>
+  </body>
+</html>

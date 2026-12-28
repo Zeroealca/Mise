@@ -1,3 +1,4 @@
+import { recipeGroups } from "@mise/validation";
 import { Icon, type Visit } from "./shell";
 import type { RangeChoice } from "./shopping";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -138,12 +139,22 @@ export default function Planner({
   const [loaded, ready] = useState(false);
   const shopping = visit.page === "Compras";
   const [selected, select] = useState(visit.id ?? "");
+  const [historyQuery, search] = useState("");
+  const [success, announce] = useState("");
+  const [changed, highlight] = useState<number[]>([]);
   const [week, move] = useState(0);
   const [editor, edit] = useState<Editor | undefined>(() =>
     visit.create
       ? { context: db.create("plan"), values: defaults() }
       : undefined,
   );
+  useEffect(() => {
+    if (visit.page !== "Planes" || !loaded) return;
+    const heading = document.querySelector<HTMLElement>(".content .book h2");
+    heading?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+    document.querySelector(".shell")?.scrollTo(0, 0);
+  }, [selected, editor?.context.aggregateId, visit.page, loaded]);
   const [dirty, mark] = useState(false);
   const [message, tell] = useState("");
   const [busy, setBusy] = useState(false);
@@ -182,7 +193,9 @@ export default function Planner({
   }, [shopping, choice, rememberList]);
   function open(id: string) {
     select(id);
-    move(0);
+    if (id !== selected) move(0);
+    highlight([]);
+    announce("");
     edit(undefined);
     mark(false);
     tell("");
@@ -193,6 +206,8 @@ export default function Planner({
     notice = () => "",
   ) {
     setBusy(true);
+    announce("");
+    tell("");
     try {
       const next = make();
       if (!allowed(db.account)) throw new Error("expired");
@@ -202,7 +217,20 @@ export default function Planner({
         next,
       );
       if (editor || !next) open(next ? ctx.aggregateId : "");
-      tell(notice());
+      const changes =
+        next && item && !editor
+          ? next.entries.flatMap((e, i) =>
+              next.snapshots[e.snapshot]!.recipeId !==
+              item.p.snapshots[item.p.entries[i]!.snapshot]!.recipeId
+                ? [i]
+                : [],
+            )
+          : [];
+      highlight(changes);
+      announce(
+        notice() ||
+          (changes.length ? "Platos cambiados: " + changes.length + "." : ""),
+      );
     } catch (e) {
       tell(
         e instanceof PlanningError
@@ -235,9 +263,9 @@ export default function Planner({
       original && !planSchema.safeParse({ ...original, rule: v.rule }).success;
     return (
       <section className="book">
-        <h2>{original ? "Ajustar plan" : "Nuevo plan"}</h2>
+        <h2 tabIndex={-1}>{original ? "Ajustar plan" : "Nuevo plan"}</h2>
         <form
-          className="grid gap-4"
+          className="config surface"
           onSubmit={(event) => {
             event.preventDefault();
             void save(context, () =>
@@ -279,7 +307,23 @@ export default function Planner({
                   onChange={(e) => patch({ weeks: Number(e.target.value) })}
                 />
               </label>
-              <fieldset>
+            </>
+          )}{" "}
+          <label>
+            Personas
+            <input
+              type="number"
+              required
+              min={1}
+              max={2147483647}
+              value={v.people || ""}
+              onChange={(e) => patch({ people: Number(e.target.value) })}
+            />
+          </label>
+          {!original && (
+            <>
+              {" "}
+              <fieldset className="choices">
                 <legend>Comidas y recetas disponibles</legend>
                 {meals.map((m) => (
                   <label key={m} className="flex items-center gap-2 py-2">
@@ -306,17 +350,6 @@ export default function Planner({
             </>
           )}
           <label>
-            Personas
-            <input
-              type="number"
-              required
-              min={1}
-              max={2147483647}
-              value={v.people || ""}
-              onChange={(e) => patch({ people: Number(e.target.value) })}
-            />
-          </label>
-          <label>
             Repetición
             <select
               value={v.rule}
@@ -337,24 +370,32 @@ export default function Planner({
               platos sin bloqueo.
             </p>
           )}
+          {original && (
+            <small>
+              {interval(original)} ·{" "}
+              {original.meals.map((m) => categories[m]).join(" · ")}
+            </small>
+          )}
           {feedback}
-          <button disabled={busy}>
-            {original
-              ? incompatible
-                ? "Regenerar y aplicar regla"
-                : "Guardar ajustes"
-              : "Generar plan"}
-          </button>
-          <button
-            className="secondary"
-            type="button"
-            onClick={() => {
-              if (!dirty || confirm("¿Descartar los cambios sin guardar?"))
-                open(selected);
-            }}
-          >
-            Cancelar
-          </button>
+          <div className="actions">
+            <button disabled={busy}>
+              {original
+                ? incompatible
+                  ? "Regenerar y aplicar regla"
+                  : "Guardar ajustes"
+                : "Generar plan"}
+            </button>
+            <button
+              className="secondary"
+              type="button"
+              onClick={() => {
+                if (!dirty || confirm("¿Descartar los cambios sin guardar?"))
+                  open(selected);
+              }}
+            >
+              Cancelar
+            </button>
+          </div>
         </form>
       </section>
     );
@@ -496,19 +537,37 @@ export default function Planner({
       </section>
     );
   }
+  const matchingPlans = plans.filter(({ p }) =>
+    (p.name + " " + interval(p))
+      .toLocaleLowerCase("es")
+      .includes(historyQuery.trim().toLocaleLowerCase("es")),
+  );
   if (!item)
     return (
-      <section className="book">
-        <h2>Mis planes</h2>
-        {writable && (
-          <button
-            onClick={() => {
-              tell("");
-              edit({ context: db.create("plan"), values: defaults() });
-            }}
-          >
-            Nuevo plan
-          </button>
+      <section className="book library">
+        <div className="toolbar">
+          <h2 tabIndex={-1}>Mis planes</h2>
+          {writable && (
+            <button
+              onClick={() => {
+                tell("");
+                edit({ context: db.create("plan"), values: defaults() });
+              }}
+            >
+              Nuevo plan
+            </button>
+          )}
+        </div>
+        {(plans.length > 1 || historyQuery) && (
+          <label>
+            Buscar plan
+            <input
+              type="search"
+              value={historyQuery}
+              onChange={(e) => search(e.target.value)}
+              placeholder="Nombre o fecha"
+            />
+          </label>
         )}
         {feedback}
         {!plans.length && (
@@ -516,27 +575,44 @@ export default function Planner({
             Aún no tienes planes. Crea recetas y organiza tu primera semana.
           </p>
         )}
-        {plans.map((r) => (
-          <article key={r.id}>
-            <button onClick={() => open(r.id)}>{r.p.name}</button>
-            <p>{interval(r.p)}</p>
-            <p>
-              {r.p.people} personas · Semanas: {r.p.weeks} · {r.status}
-            </p>
-            <small>
-              Actualizado el {new Date(r.time).toLocaleString("es")}
-            </small>
-            {writable && (
+        <div className="collection history">
+          {matchingPlans.map((r) => (
+            <article key={r.id}>
+              <span className="eyebrow">
+                {r.p.start > today
+                  ? "Próximo"
+                  : r.p.entries.at(-1)!.date < today
+                    ? "Finalizado"
+                    : "En curso"}
+              </span>
               <button
-                className="secondary remove"
-                aria-description={r.p.name}
-                onClick={() => remove(r)}
+                className="dish-title secondary"
+                onClick={() => open(r.id)}
               >
-                Eliminar plan
+                {r.p.name}
               </button>
-            )}
-          </article>
-        ))}
+              <p>{interval(r.p)}</p>
+              <p>
+                {r.p.people} personas · Semanas: {r.p.weeks} · {r.status}
+              </p>
+              <small>
+                Actualizado el {new Date(r.time).toLocaleString("es")}
+              </small>
+              {writable && (
+                <button
+                  className="secondary remove"
+                  aria-description={r.p.name}
+                  onClick={() => remove(r)}
+                >
+                  Eliminar plan
+                </button>
+              )}
+            </article>
+          ))}
+        </div>
+        {!!historyQuery && !matchingPlans.length && (
+          <p role="status">No hay planes con ese nombre o fecha.</p>
+        )}
       </section>
     );
   const { p, context } = item;
@@ -549,7 +625,17 @@ export default function Planner({
         .slice(from, from + n)
         .map((e) => p.snapshots[e.snapshot]!.calories),
     );
-  function regenerate(from: number, n: number) {
+  function changeWeek(value: number) {
+    move(value);
+    document.getElementById("week-start")?.scrollIntoView({ block: "start" });
+  }
+  function regenerate(from: number, n: number, scope: string) {
+    if (
+      !confirm(
+        "¿Regenerar " + scope + "? Se conservarán los platos bloqueados.",
+      )
+    )
+      return;
     let notice = "";
     void save(
       context,
@@ -581,23 +667,26 @@ export default function Planner({
     );
   }
   return (
-    <section className="book planner">
-      <button className="secondary" onClick={() => open("")}>
-        Mis planes
-      </button>
-      <h2>{p.name}</h2>
-      <button onClick={() => go({ page: "Compras", id: selected })}>
-        Lista de compras y PDF
-      </button>
-      <p>
+    <section className="book planner agenda">
+      <div className="toolbar">
+        <button className="secondary" onClick={() => open("")}>
+          Mis planes
+        </button>
+
+        <button onClick={() => go({ page: "Compras", id: selected })}>
+          Lista de compras y PDF
+        </button>
+      </div>
+      <h2 tabIndex={-1}>{p.name}</h2>
+      <small>
         {interval(p)} · {item.status}
-      </p>
-      <p>
+        <br />
         {p.people} personas · {rules[p.rule]}
-      </p>
+      </small>
       {writable && (
-        <div className="flex gap-2">
+        <div className="plan-tools">
           <button
+            className="secondary"
             onClick={() => {
               tell("");
               edit({ context, original: p, values: settings(p) });
@@ -608,90 +697,106 @@ export default function Planner({
           <button
             className="secondary"
             disabled={busy}
-            onClick={() => regenerate(0, p.entries.length)}
+            onClick={() => regenerate(0, p.entries.length, "todo el plan")}
           >
             Regenerar plan
           </button>
-        </div>
-      )}
-      <div className="flex items-center gap-3">
-        <button
-          className="secondary"
-          disabled={!week}
-          onClick={() => move(week - 1)}
-        >
-          Anterior
-        </button>
-        <strong className="shrink-0">
-          Semana {week + 1} de {p.weeks}
-        </strong>
-        <button
-          className="secondary"
-          disabled={week + 1 >= p.weeks}
-          onClick={() => move(week + 1)}
-        >
-          Siguiente
-        </button>
-      </div>
-      <p>
-        {dateLabel(p.entries[offset]!.date)} –{" "}
-        {dateLabel(p.entries[offset + 7 * count - 1]!.date)} ·{" "}
-        {total(offset, 7 * count)}
-      </p>
-      {writable && (
-        <button disabled={busy} onClick={() => regenerate(offset, 7 * count)}>
-          Regenerar semana
-        </button>
-      )}
-      {message && (
-        <div className="sticky top-2 z-10 rounded-xl surface p-2">
-          {feedback}
-          <button className="secondary" onClick={() => tell("")}>
-            Cerrar aviso
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() =>
+              regenerate(offset, 7 * count, "la semana " + (week + 1))
+            }
+          >
+            Regenerar semana
           </button>
         </div>
       )}
-      <div className="grid gap-4 md:grid-cols-2">
-        {Array.from({ length: 7 }, (_, d) => {
-          const first = offset + d * count;
-          return (
-            <article className="content-start" key={first}>
-              <h3>{dateLabel(calendar(p.start, 7 * week + d))}</h3>
-              <small>{total(first, count)}</small>
-              {p.entries.slice(first, first + count).map((e, j) => {
-                const i = first + j,
-                  s = source(i);
-                const options = alternatives(p, i, pool);
-                return (
-                  <div className="grid min-w-0 gap-2 border-t pt-3" key={e.id}>
-                    <strong>
-                      {categories[e.meal]} · {e.locked ? "Bloqueado" : "Libre"}
-                    </strong>
-                    <Dish s={s} people={p.people} />
-                    <small>{calories([s.calories])}</small>
-                    {writable && (
-                      <>
-                        <div className="flex gap-2">
-                          <button
-                            aria-description={[
-                              s.name,
-                              categories[e.meal],
-                              dateLabel(e.date),
-                            ].join(" · ")}
-                            className="secondary"
-                            disabled={busy}
-                            onClick={() =>
-                              save(context, () => ({
-                                ...p,
-                                entries: p.entries.map((row) =>
-                                  row === e ? { ...e, locked: !e.locked } : row,
-                                ),
-                              }))
-                            }
-                          >
-                            {e.locked ? "Desbloquear" : "Bloquear"}
-                          </button>
-                          {!e.locked && (
+      <div id="week-start">
+        <div className="weekbar">
+          <button
+            className="secondary"
+            aria-label="Anterior"
+            disabled={!week}
+            onClick={() => changeWeek(week - 1)}
+          >
+            ←
+          </button>
+          <label className="week-choice">
+            <strong>
+              Semana {week + 1} de {p.weeks}
+            </strong>
+            <select
+              aria-label="Elegir semana"
+              value={week}
+              onChange={(e) => changeWeek(Number(e.target.value))}
+            >
+              {Array.from({ length: p.weeks }, (_, i) => (
+                <option value={i} key={i}>
+                  Semana {i + 1} · {dateLabel(calendar(p.start, i * 7))}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="secondary"
+            aria-label="Siguiente"
+            disabled={week + 1 >= p.weeks}
+            onClick={() => changeWeek(week + 1)}
+          >
+            →
+          </button>
+        </div>
+        <small>
+          {dateLabel(p.entries[offset]!.date)} –{" "}
+          {dateLabel(p.entries[offset + 7 * count - 1]!.date)} ·{" "}
+          {total(offset, 7 * count)}
+        </small>
+        {(message || success) && (
+          <div className="plan-feedback surface">
+            {feedback}
+            {success && <span role="status">{success}</span>}
+            <button
+              className="secondary"
+              onClick={() => {
+                tell("");
+                announce("");
+                highlight([]);
+              }}
+            >
+              Cerrar aviso
+            </button>
+          </div>
+        )}
+        <div className="days">
+          {Array.from({ length: 7 }, (_, d) => {
+            const first = offset + d * count;
+            return (
+              <article className="content-start" key={first}>
+                <h3>{dateLabel(calendar(p.start, 7 * week + d))}</h3>
+                <small>{total(first, count)}</small>
+                {p.entries.slice(first, first + count).map((e, j) => {
+                  const i = first + j,
+                    s = source(i);
+                  const options = alternatives(p, i, pool);
+                  return (
+                    <div className="meal-row" key={e.id}>
+                      <strong className="eyebrow">
+                        <Icon name={e.meal} />
+                        {categories[e.meal]}
+                        {e.locked
+                          ? " · Bloqueado"
+                          : changed.includes(i)
+                            ? " · Cambió"
+                            : ""}
+                      </strong>
+                      <Dish s={s} people={p.people} />
+                      {s.calories != null && (
+                        <small>{calories([s.calories])}</small>
+                      )}
+                      {writable && (
+                        <>
+                          <div className="meal-controls">
                             <button
                               aria-description={[
                                 s.name,
@@ -699,69 +804,110 @@ export default function Planner({
                                 dateLabel(e.date),
                               ].join(" · ")}
                               className="secondary"
+                              aria-pressed={e.locked}
                               disabled={busy}
                               onClick={() =>
-                                save(context, () =>
-                                  replace(p, i, pool, Math.random),
-                                )
+                                save(context, () => ({
+                                  ...p,
+                                  entries: p.entries.map((row) =>
+                                    row === e
+                                      ? { ...e, locked: !e.locked }
+                                      : row,
+                                  ),
+                                }))
                               }
                             >
-                              Al azar
+                              {e.locked ? "Desbloquear" : "Bloquear"}
                             </button>
-                          )}
-                        </div>
-                        {!e.locked && (
-                          <select
-                            disabled={busy}
-                            aria-label={
-                              "Sustituir " +
-                              s.name +
-                              " " +
-                              e.date +
-                              " " +
-                              categories[e.meal]
-                            }
-                            value=""
-                            onChange={(ev) => {
-                              const id = ev.target.value;
-                              void save(context, () =>
-                                replace(
-                                  p,
-                                  i,
-                                  options.filter((r) => r.recipeId === id),
-                                  Math.random,
-                                ),
-                              );
-                            }}
-                          >
-                            <option value="" disabled>
-                              {options.length
-                                ? "Sustituir por…"
-                                : "Sin alternativas compatibles"}
-                            </option>
-                            {options.map((r) => (
-                              <option key={r.recipeId} value={r.recipeId}>
-                                {r.name}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </>
-                    )}
-                  </div>
-                );
-              })}
-              {writable && (
-                <button
-                  disabled={busy}
-                  onClick={() => regenerate(first, count)}
-                >
-                  Regenerar día
-                </button>
-              )}
-            </article>
-          );
-        })}
+                            {!e.locked && (
+                              <details>
+                                <summary
+                                  aria-description={
+                                    s.name + " · " + dateLabel(e.date)
+                                  }
+                                >
+                                  Cambiar
+                                </summary>
+                                <button
+                                  aria-description={[
+                                    s.name,
+                                    categories[e.meal],
+                                    dateLabel(e.date),
+                                  ].join(" · ")}
+                                  className="secondary"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    save(context, () =>
+                                      replace(p, i, pool, Math.random),
+                                    )
+                                  }
+                                >
+                                  Al azar
+                                </button>
+                                <select
+                                  disabled={busy}
+                                  aria-label={
+                                    "Sustituir " +
+                                    s.name +
+                                    " " +
+                                    e.date +
+                                    " " +
+                                    categories[e.meal]
+                                  }
+                                  value=""
+                                  onChange={(ev) => {
+                                    const id = ev.target.value;
+                                    void save(context, () =>
+                                      replace(
+                                        p,
+                                        i,
+                                        options.filter(
+                                          (r) => r.recipeId === id,
+                                        ),
+                                        Math.random,
+                                      ),
+                                    );
+                                  }}
+                                >
+                                  <option value="" disabled>
+                                    {options.length
+                                      ? "Sustituir por…"
+                                      : "Sin alternativas compatibles"}
+                                  </option>
+                                  {options.map((r) => (
+                                    <option key={r.recipeId} value={r.recipeId}>
+                                      {r.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </details>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+                {writable && (
+                  <button
+                    disabled={busy}
+                    className="secondary"
+                    aria-description={dateLabel(p.entries[first]!.date)}
+                    onClick={() =>
+                      regenerate(
+                        first,
+                        count,
+                        dateLabel(p.entries[first]!.date),
+                      )
+                    }
+                  >
+                    Regenerar día
+                  </button>
+                )}
+              </article>
+            );
+          })}
+        </div>
       </div>
       {writable && (
         <button className="secondary remove" onClick={() => remove(item)}>
@@ -782,19 +928,25 @@ function Dish({ s, people }: { s: Snapshot; people: number }) {
         {s.categories.map((c) => categories[c]).join(" · ")} · Base para{" "}
         {s.portions}
       </p>
-      <ul className="my-3">
-        {s.ingredients.map((line, k) => (
-          <li key={line.id}>
-            {s.names[k]} · {scale(line.quantity, s.portions, people)}{" "}
-            {line.quantity && units[line.unit]} {line.note}
-          </li>
-        ))}
-      </ul>
-      <ol className="list-inside list-decimal">
-        {s.steps.map((step) => (
-          <li key={step.id}>{step.instruction}</li>
-        ))}
-      </ol>
+      {recipeGroups(s).map((group, index) => (
+        <div key={index}>
+          {group.name && <h4>{group.name}</h4>}{" "}
+          <ul className="my-3">
+            {group.ingredients.map((line) => (
+              <li key={line.id}>
+                {s.names[line.position]} ·{" "}
+                {scale(line.quantity, s.portions, people)}{" "}
+                {line.quantity && units[line.unit]} {line.note}
+              </li>
+            ))}
+          </ul>
+          <ol className="list-inside list-decimal">
+            {group.steps.map((step) => (
+              <li key={step.id}>{step.instruction}</li>
+            ))}
+          </ol>
+        </div>
+      ))}{" "}
     </details>
   );
 }

@@ -1,4 +1,5 @@
 import {
+  recipeGroups,
   selectedEntries,
   canonical,
   scale,
@@ -83,24 +84,27 @@ export function printPlan(
           " porciones · " +
           calories([s.calories]),
       );
-      for (const [i, line] of s.ingredients.entries())
-        append(
-          "p",
-          [
-            s.names[i],
-            line.quantity
-              ? scale(line.quantity, s.portions, p.people) +
-                " " +
-                units[line.unit]
-              : "Al gusto",
-            line.note,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        );
-      append("h4", "Preparación");
-      for (const step of s.steps)
-        append("p", step.position + 1 + ". " + step.instruction);
+      for (const group of recipeGroups(s)) {
+        if (group.name) append("h4", group.name);
+        for (const line of group.ingredients)
+          append(
+            "p",
+            [
+              s.names[line.position],
+              line.quantity
+                ? scale(line.quantity, s.portions, p.people) +
+                  " " +
+                  units[line.unit]
+                : "Al gusto",
+              line.note,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          );
+        if (group.steps.length) append("h4", "Preparación");
+        for (const [index, step] of group.steps.entries())
+          append("p", index + 1 + ". " + step.instruction);
+      }
     }
   }
   const { signal } = lifetime;

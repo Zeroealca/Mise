@@ -18,6 +18,7 @@ import {
 import {
   shoppingSchema,
   recipeSchema,
+  recipeGroups,
   planSchema,
   rules,
   ingredientSchema,
@@ -232,14 +233,17 @@ export function SyncPanel({
                   " porciones · " +
                   (s.calories ?? "—") +
                   " kcal por persona",
-                ...s.ingredients.map((i, j) =>
-                  [s.names[j], i.quantity, units[i.unit], i.note]
-                    .filter(Boolean)
-                    .join(" "),
-                ),
-                ...s.steps.map(
-                  (step) => step.position + 1 + ". " + step.instruction,
-                ),
+                ...recipeGroups(s).flatMap((group) => [
+                  ...(group.name ? [group.name] : []),
+                  ...group.ingredients.map((i) =>
+                    [s.names[i.position], i.quantity, units[i.unit], i.note]
+                      .filter(Boolean)
+                      .join(" "),
+                  ),
+                  ...group.steps.map(
+                    (step, index) => index + 1 + ". " + step.instruction,
+                  ),
+                ]),
               ].join("\n"),
             ),
           ].join("\n");
@@ -275,20 +279,25 @@ export function SyncPanel({
           r.calories === null
             ? "Sin kcal indicadas"
             : r.calories + " kcal por persona",
-          ...r.ingredients.map((i) =>
-            [
-              names.get(i.ingredientId) ??
-                (refs?.[i.id]?.ingredientId === i.ingredientId
-                  ? refs[i.id]!.name + " (no disponible)"
-                  : i.ingredientId),
-              i.quantity,
-              units[i.unit],
-              i.note,
-            ]
-              .filter(Boolean)
-              .join(" "),
-          ),
-          ...r.steps.map((s) => s.position + 1 + ". " + s.instruction),
+          ...recipeGroups(r).flatMap((group) => [
+            ...(group.name ? [group.name] : []),
+            ...group.ingredients.map((i) =>
+              [
+                names.get(i.ingredientId) ??
+                  (refs?.[i.id]?.ingredientId === i.ingredientId
+                    ? refs[i.id]!.name + " (no disponible)"
+                    : i.ingredientId),
+                i.quantity,
+                units[i.unit],
+                i.note,
+              ]
+                .filter(Boolean)
+                .join(" "),
+            ),
+            ...group.steps.map(
+              (step, index) => index + 1 + ". " + step.instruction,
+            ),
+          ]),
         ].join("\n");
       };
       const issues = await Promise.all(

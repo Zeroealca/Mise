@@ -446,8 +446,12 @@ test(
       p.getByRole("button", { name, exact: true }).first().click();
     const see = (name) =>
       p.getByText(name, { exact: true }).first().waitFor({ timeout: 15000 });
-    const select = () =>
-      p.locator("article select").first().selectOption(recipes[1].aggregateId);
+    const select = async () => {
+      const menu = p.locator("article select").first();
+      if (!(await menu.isVisible()))
+        await p.getByText("Cambiar", { exact: true }).first().click();
+      await menu.selectOption(recipes[1].aggregateId);
+    };
     await p.goto(url);
     await see("Sincronizado");
     await p.evaluate(async () => {

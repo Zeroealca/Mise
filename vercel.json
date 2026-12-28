@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "feat/protein-variety": false } },
   "installCommand": "pnpm install --prod=false --frozen-lockfile",
   "buildCommand": "pnpm build",
   "outputDirectory": "apps/web/dist",

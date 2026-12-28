@@ -8,7 +8,7 @@ import {
 import { persistShopping } from "../shopping/persist.js";
 import { persistPlan } from "../plans/persist.js";
 import { persist } from "../recipes/persist.js";
-import { Injectable, GoneException } from "@nestjs/common";
+import { Injectable, GoneException, HttpException } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import {
   canonical,
@@ -17,6 +17,7 @@ import {
   eventSchema,
   problem,
   type Registry,
+  type Payload,
   resultSchema,
   operationSchema,
   type WireOperation,
@@ -34,8 +35,26 @@ function visible(active: Active, row: Pick<SyncEvent, "cursor" | "deletedAt">) {
     active.role === "OWNER" || !row.deletedAt || row.cursor > active.minCursor
   );
 }
-function snapshot(row: SyncEvent) {
+type SyncScope = Scope & { supportsSections?: boolean };
+function checkSections(
+  entity: string,
+  value: Payload | null,
+  supportsSections: boolean,
+) {
+  if (
+    !supportsSections &&
+    ((entity === "recipe" && value?.sections) ||
+      (entity === "plan" &&
+        Array.isArray(value?.snapshots) &&
+        value.snapshots.some(
+          (s) => s && typeof s === "object" && "sections" in s,
+        )))
+  )
+    throw new HttpException("Actualiza Mise para leer secciones", 426);
+}
+function snapshot(row: SyncEvent, supportsSections = true) {
   const data = eventSchema.parse(row.payload);
+  checkSections(data.entity, data.value, supportsSections);
   return recordSchema.parse({
     entity: data.entity,
     aggregateId: row.aggregateId,
@@ -54,7 +73,7 @@ export class SyncService {
     userId: string,
     workspaceId: string,
     page: { cursor: string; limit: number } | undefined,
-    scope: Scope,
+    scope: SyncScope,
   ) {
     return retryTransaction(
       this.db,
@@ -67,7 +86,9 @@ export class SyncService {
             SyncEvent[]
           >`SELECT DISTINCT ON ("aggregateId") * FROM sync_events WHERE "workspaceId"=${workspaceId}::uuid ORDER BY "aggregateId", version DESC`;
           return {
-            records: rows.filter((row) => visible(active, row)).map(snapshot),
+            records: rows
+              .filter((row) => visible(active, row))
+              .map((row) => snapshot(row, scope.supportsSections)),
             nextCursor: encode(workspaceId, syncCursor),
             hasMore: false,
           };
@@ -94,7 +115,7 @@ export class SyncService {
         )
           throw new GoneException();
         return {
-          records: rows.map(snapshot),
+          records: rows.map((row) => snapshot(row, scope.supportsSections)),
           nextCursor: encode(workspaceId, last),
           hasMore: last < syncCursor,
         };
@@ -106,7 +127,7 @@ export class SyncService {
     actorId: string,
     workspaceId: string,
     operations: WireOperation[],
-    scope: Scope,
+    scope: SyncScope,
   ) {
     return retryTransaction(
       this.db,
@@ -120,14 +141,21 @@ export class SyncService {
     actorId: string,
     workspaceId: string,
     operations: WireOperation[],
-    scope: Scope,
+    scope: SyncScope,
   ) {
     const active = await resolveActive(tx, actorId, true, scope.session);
     requireScope(active, workspaceId, scope.membershipId);
     const results: SyncResult[] = [];
     for (const operation of operations)
       results.push(
-        await this.apply(tx, actorId, workspaceId, operation, active),
+        await this.apply(
+          tx,
+          actorId,
+          workspaceId,
+          operation,
+          active,
+          scope.supportsSections,
+        ),
       );
     return results;
   }
@@ -137,6 +165,7 @@ export class SyncService {
     workspaceId: string,
     op: WireOperation,
     active: Active,
+    supportsSections = true,
   ): Promise<SyncResult> {
     const { operationId, aggregateId, baseVersion, payload } = op;
     const fingerprint = createHash("sha256")
@@ -174,6 +203,12 @@ export class SyncService {
         });
         if (!event || !visible(active, event)) return denied;
       }
+      if (saved.record)
+        checkSections(
+          saved.record.entity,
+          saved.record.payload,
+          supportsSections,
+        );
       return saved;
     }
     const adapter = this.registry.get(op.entity);
@@ -212,7 +247,7 @@ export class SyncService {
     const result: SyncResult = {
       operationId,
       status: "conflict",
-      record: current ? snapshot(current) : null,
+      record: current ? snapshot(current, supportsSections) : null,
     };
     if (result.record && result.record.entity !== op.entity) {
       result.record = null;
@@ -251,7 +286,7 @@ export class SyncService {
             },
           });
           result.status = "applied";
-          result.record = snapshot(row);
+          result.record = snapshot(row, supportsSections);
         }
       }
     }

@@ -327,6 +327,21 @@ Las validaciones técnicas futuras usarán PostgreSQL 17 local, aislado y desech
 - Node 24.14.0, PostgreSQL 17 desechable, gateway local, Google simulado y Chrome 159. Lint, tipos y build web correctos. 26/26 en auth y production de API y web, 2/2 offline. Repetición de producción API 6/6 con expiración simulada.
 - [ ] Validar en Chrome Android físico, con Google y la infraestructura real, tras autorización de publicación. Sin despliegue.
 
+## F6.2 y F6.3 · Implementación conjunta local
+
+Autorizadas para esta entrega tras F8.4B. [Comparativa interactiva](F6.2-3/index.html) sobre dbcca6c. Abrir el HTML localmente con las carpetas de imágenes adyacentes. Pendiente de revisión del propietario.
+
+- Recetario por tarjetas, búsqueda, categoría, orden y filtro de borradores. Catálogo con recetas vinculadas. Editor con guardado visible y navegación entre ingredientes y pasos, ficha con escalado y columnas de lectura.
+- Historial con búsqueda por nombre o fecha cuando hay varios planes. Formulario compacto, acceso directo a semana, conservación de semana al ajustar, bloqueo visible y sustituciones en «Cambiar». Confirmación al regenerar y recuento de platos cambiados. Sin cambios de esquema, protocolo, reglas ni persistencia.
+- `node apps/web/test/visual.mjs` con Chrome 159, API sintética, IndexedDB y service worker reales. Para el antes, indicar en `MISE_PREVIOUS_DIST` la ruta del build de referencia. Siete vistas en 320, 390, 768 (oscuro) y 1440 px. 56 PNG en total. Sin desbordamiento horizontal del documento ni del contenedor en las 28 vistas nuevas. Se corrigieron los cortes del indicador de conexión y de Eliminar en el catálogo.
+- Recorrido sin conexión con búsqueda, borrador, validación, edición, escalado, catálogo, plan de 14 días, sustituciones manual y aleatoria, regeneración de día, semana y plan, ajustes en segunda semana, recarga y desbloqueo. Se comprobó la permanencia del plato bloqueado.
+- Pasaron `pnpm build`, `pnpm lint`, `pnpm typecheck`, `pnpm format:check` y `pnpm test:offline` (2/2). En `pnpm test`, 65 pasaron, 75 omitidas y un fallo de entorno en kitchen-continuity.test.mjs (Missing DATABASE_URL). Sin TEST_DATABASE_URL local ni contenedor activo. Queda pendiente la integración con PostgreSQL, incluida cocina compartida y sincronización entre sesiones. Sin migraciones. Faltan dispositivos reales, teclado virtual y lector de pantalla.
+
+### F6.2 y F6.3 · Continuación local
+
+- Pasaron 10/10 pruebas con Node 24.14.0, Chrome y PostgreSQL 17 temporal mediante `node --test --test-concurrency=1 apps/web/test/{recipes,kitchen-continuity,kitchen}.test.mjs`. Se verificaron la continuidad antes bloqueada, edición como miembro, cambio de cuenta, sincronización entre sesiones, conflictos y bloqueo remoto. Se usó el esquema de Prisma con disparadores e índices parciales en una base vacía. Esta ejecución cubre los tres archivos indicados.
+- Pasó `MISE_SKIP_SCREENSHOTS=1 node apps/web/test/visual.mjs` sin reemplazar la comparativa anterior. Se añadieron comprobaciones del foco al saltar entre secciones del editor con Enter en 390 × 480 y al abrir Cambiar y avanzar con Tab a Al azar. Siguen pendientes la revisión del propietario, el dispositivo físico, el teclado virtual y el lector de pantalla.
+
 ## Planificador · Variedad de proteínas
 
 Generación, regeneración y sustitución aleatoria priorizan evitar la misma familia en días contiguos para la misma comida y luego equilibrar frecuencias del plan. La clasificación local usa nombres del catálogo y fichas históricas. Puede dejar recetas ambiguas sin clasificar. La preferencia nunca excluye una opción válida.
@@ -334,3 +349,37 @@ Generación, regeneración y sustitución aleatoria priorizan evitar la misma fa
 Pasaron `pnpm lint`, `pnpm typecheck` y `node --test apps/api/test/plans.test.mjs` (11 aprobadas, 4 de PostgreSQL omitidas). Se probaron clasificación, rotación, escasez y vecinos conservados entre semanas. Tras compilar con `pnpm test:offline`, el sandbox bloqueó el servidor local. Al repetir `node --test apps/web/test/offline.mjs apps/web/test/f2-browser.mjs` con permiso, pasaron ambas pruebas generales offline.
 
 Verificación posterior con Node 24.14.0 y PostgreSQL 17 desechable en memoria. Se inicializó el esquema vacío con Prisma y las definiciones de disparadores e índices parciales, sin ejecutar migraciones. Pasaron las 16 pruebas de `node --test apps/api/test/plans.test.mjs`, incluidas las cuatro omitidas antes y la subprueba de miembro. Se comprobó el desempate por título, la ambigüedad de dos proteínas y la prioridad de ambos vecinos sobre la frecuencia global.
+
+## Secciones opcionales de recetas
+
+Implementación local con secciones plegables, edición y orden independientes, traslado de elementos y dos opciones al eliminar. Se mantienen las listas globales, la preparación General y las fichas históricas. Ver [contrato y despliegue](ARCHITECTURE.md#secciones-opcionales-de-recetas).
+
+Verificado con Node 26.5.0, pnpm 11.21.0, PostgreSQL 17 temporal y Chrome 159. Pasaron `pnpm lint`, `pnpm typecheck`, `pnpm build` y `git diff --check`. Las nueve migraciones aplicaron desde cero en mise_test. Prisma no detectó diferencias.
+
+- 31/31 con `node --test --test-concurrency=1 apps/api/test/{plans,recipes}.test.mjs apps/web/test/{recipes,sections,shopping}.test.mjs apps/web/test/{offline,f2-browser}.mjs`. Incluye edición offline, recarga, segundo navegador, conflicto entre miembros, cliente anterior con HTTP 426, consolidación, rotación de proteínas, fichas, PDF A4 y respaldo JSON.
+- 6/6 con `node --test apps/api/test/production.test.mjs`, incluido el reenvío de X-Mise-Sections por el gateway local.
+
+Pendientes la aceptación manual y el despliegue. No se aplicaron migraciones a entornos persistentes.
+
+## Entrada rápida e importación individual de recetas
+
+General y cada sección permiten pegar pasos e ingredientes con vista previa editable. El JSON se abre desde una receta nueva vacía mediante archivo o texto. [Formato, ejemplo e instrucción para ChatGPT](RECIPE-JSON.md). Se conserva el guardado manual. Cada alta confirmada en el catálogo mantiene su propia transacción local con outbox. Sin cambios adicionales de esquema ni dependencias.
+
+- Pasaron `pnpm lint`, `pnpm typecheck`, `pnpm --filter @mise/web build` y `git diff --check`. Vite advierte sobre el tamaño de un bloque y la opción obsoleta inlineDynamicImports.
+- 6/6 con `node --test apps/web/test/quick-entry.test.mjs apps/web/test/offline.mjs` en Node 26.5.0 y Chrome 159. Incluye cantidades ambiguas, fracciones, numeración, contrato y ejemplo JSON, cancelación, archivo, edición, adición por sección, reutilización del catálogo y pendientes offline. La prueba de PWA cubre recarga, reconexión y aislamiento de cuentas.
+- Las pruebas de navegador usaron respuestas de API simuladas. La verificación posterior con PostgreSQL y un segundo navegador se detalla a continuación.
+
+## Verificación integrada del recetario y la variedad de proteínas
+
+Pruebas locales con Node 26.5.0, pnpm 11.21.0, Chrome 159 y PostgreSQL 17 temporal en memoria. Se aplicaron ocho migraciones, se insertaron una receta y una ficha anteriores y se aplicó la novena con `pnpm db:migrate`. Se conservaron cantidad, paso y huella de la ficha, con ambas referencias de sección nulas. Prisma migrate diff no detectó diferencias. Contenedor retirado.
+
+- 30/30 con `node --test --test-concurrency=1 apps/api/test/{plans,recipes,production}.test.mjs`. Rotación, bloqueos, historial, conflictos, reintentos y gateway. Se amplió el rechazo 426 a recibos repetidos y respuestas de escritura con secciones. Tras ampliar las aserciones de protección de planes y de restauración y reexportación, pasaron de nuevo los tres casos afectados con `node --test --test-name-pattern='F5 PostgreSQL|Sections preserve' apps/api/test/plans.test.mjs`.
+- 13/13 con `node --test --test-concurrency=1 apps/web/test/{sections,quick-entry,recipes,shopping}.test.mjs apps/web/test/{offline,f2-browser}.mjs`. Importación y creación offline, recarga, catálogo, escalado, sincronización real, edición de vuelta entre dos contextos Chrome independientes, compras, PDF A4 y copia JSON. Se corrigieron medidas compuestas y alternativas ambiguas para conservar la línea pendiente. Repetición final 7/7 con `node --test --test-concurrency=1 apps/web/test/{quick-entry,sections}.test.mjs`.
+- Pasaron `pnpm lint`, `pnpm typecheck`, `pnpm build` y `git diff --check`. Persisten los avisos de tamaño de bloque y de inlineDynamicImports de Vite.
+- [Procedimiento de migración, publicación y contingencia](DEPLOYMENT-PLAN.md#actualización-del-recetario-con-secciones). Sin intervención en Neon ni publicación.
+
+### Cierre en feat/protein-variety
+
+Se conserva la evidencia anterior de 43 pruebas y las repeticiones dirigidas. Formato verificado con `pnpm format:check`. El bloque principal de Vite pesa 524,24 kB minificado y 165,37 kB con gzip. La advertencia de inlineDynamicImports procede del empaquetado del worker de vite-plugin-pwa. Se mantiene la configuración probada de precaché. Revisar la opción al actualizar el plugin y el tamaño del bloque si aumenta el coste de arranque.
+
+La rama desactiva su despliegue Git en Vercel. La publicación en producción queda separada del cierre de código. [Orden de migración, compatibilidad y protección de pendientes offline](DEPLOYMENT-PLAN.md#actualización-del-recetario-con-secciones).

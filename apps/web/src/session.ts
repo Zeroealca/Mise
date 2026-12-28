@@ -28,6 +28,7 @@ export async function request(
       ...(signal ? [signal] : []),
     ]),
     headers: {
+      ...(path.startsWith("/sync/") ? { "X-Mise-Sections": "1" } : {}),
       ...(path === "/sync/push" &&
       (body as { operations?: { entity: string }[] })?.operations?.[0]
         ?.entity === "plan"
