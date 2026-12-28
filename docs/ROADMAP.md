@@ -383,3 +383,9 @@ Pruebas locales con Node 26.5.0, pnpm 11.21.0, Chrome 159 y PostgreSQL 17 tempor
 Se conserva la evidencia anterior de 43 pruebas y las repeticiones dirigidas. Formato verificado con `pnpm format:check`. El bloque principal de Vite pesa 524,24 kB minificado y 165,37 kB con gzip. La advertencia de inlineDynamicImports procede del empaquetado del worker de vite-plugin-pwa. Se mantiene la configuración probada de precaché. Revisar la opción al actualizar el plugin y el tamaño del bloque si aumenta el coste de arranque.
 
 La rama desactiva su despliegue Git en Vercel. La publicación en producción queda separada del cierre de código. [Orden de migración, compatibilidad y protección de pendientes offline](DEPLOYMENT-PLAN.md#actualización-del-recetario-con-secciones).
+
+### Neon · Migración de secciones aplicada
+
+El 28 de diciembre de 2026 se aplicó únicamente `20261228000000_recipe_sections` desde 9c41084 con `pnpm db:migrate`. Antes se verificaron los ocho checksums vigentes y se restauró el respaldo cifrado en PostgreSQL 17 aislado. Un intento histórico revertido de active_kitchen tenía una aplicación posterior correcta. No se observaron otras consultas activas al comprobar el destino. No se impuso un corte de tráfico.
+
+Tras la migración se verificaron nueve checksums vigentes, estado actualizado y diff de Prisma sin diferencias. Se conservaron los conteos de 35 recetas, 232 líneas de ingredientes, 67 pasos y 5 fichas. Cero secciones y referencias nuevas. Queda pendiente la publicación coordinada de API y después gateway y web, con verificación de pendientes offline en los dispositivos.
