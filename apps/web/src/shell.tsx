@@ -148,8 +148,8 @@ export function AppShell({
         ref={panel}
         aria-labelledby="profile-title"
       >
-        <div className="grid gap-4">
-          <div className="flex items-center justify-between gap-3">
+        <div className="profile-grid">
+          <div className="profile-heading flex items-center justify-between gap-3">
             <h2 id="profile-title">{manage ? "Mi cocina" : "Mi cuenta"}</h2>
             <button
               className="secondary w-auto"
@@ -163,13 +163,13 @@ export function AppShell({
           {manage ? (
             <>
               {kitchen}
-              <button className="secondary" onClick={back}>
+              <button className="secondary profile-back" onClick={back}>
                 Volver al perfil
               </button>
             </>
           ) : (
             <>
-              <p>
+              <p className="account-card">
                 <strong>{name}</strong>
                 <br />
                 {shared ? "Cocina compartida" : "Tu espacio personal"} ·{" "}
@@ -180,7 +180,7 @@ export function AppShell({
                   Mi cocina
                 </button>
               )}
-              <label>
+              <label className="appearance">
                 Apariencia
                 <select
                   defaultValue={
@@ -202,8 +202,17 @@ export function AppShell({
                 </select>
               </label>
               {opened && (
-                <p>
-                  {status} · {pending ?? "…"} cambios pendientes
+                <p className="sync-state">
+                  {status} · {pending ?? "…"}{" "}
+                  {pending === 1 ? "cambio pendiente" : "cambios pendientes"}
+                  {!!pending && (
+                    <small className="block mt-1">
+                      Guardados en este dispositivo.{" "}
+                      {status === "Sin conexión"
+                        ? "Se enviarán al recuperar la conexión."
+                        : "Si hay conflictos, revisa las versiones antes de elegir."}
+                    </small>
+                  )}
                 </p>
               )}
               {actions}

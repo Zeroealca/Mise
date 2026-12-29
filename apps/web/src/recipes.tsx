@@ -664,12 +664,13 @@ function RecipeForm({
     formState: { isSubmitting, isDirty },
   } = useForm<Recipe>({
     defaultValues: editor.payload
-      ? recipeSchema.parse(editor.payload)
+      ? { sections: [], ...recipeSchema.parse(editor.payload) }
       : {
           name: "",
           categories: [],
           portions: 2,
           calories: null,
+          sections: [],
           ingredients: [],
           steps: [{ id: crypto.randomUUID(), instruction: "", position: 0 }],
         },

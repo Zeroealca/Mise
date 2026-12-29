@@ -154,6 +154,7 @@ test(
       (await access(second, url)).workspace.membershipId,
       joined.workspace.membershipId,
     );
+    await b.getByText(/Te uniste a la cocina/).waitFor();
     await click(a, "Ver miembros");
     await see(a, "Inés");
     await see(a, "Titular · Compartida");
@@ -165,6 +166,7 @@ test(
     await b.evaluate(() => dispatchEvent(new Event("focus")));
     await click(b, "Recetas");
     await see(b, "Tarta de la casa");
+    assert.equal(await b.getByText(/Te uniste a la cocina/).count(), 0);
     assert.equal((await access(second, url)).workspace.role, "OWNER");
   },
 );

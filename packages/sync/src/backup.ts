@@ -63,8 +63,24 @@ export async function exportBackup(db: LocalStore) {
   return text;
 }
 export async function parseBackup(text: string) {
-  if (new TextEncoder().encode(text).length > maxBackup) throw new RangeError();
+  if (new TextEncoder().encode(text).length > maxBackup)
+    throw new RangeError("10 MB");
   const raw: unknown = JSON.parse(text);
+  if (raw && typeof raw === "object") {
+    const data = raw as Record<string, unknown>;
+    const total = [
+      "ingredients",
+      "recipes",
+      "plans",
+      "shopping",
+      "archivedIngredients",
+      "archivedRecipes",
+    ].reduce(
+      (sum, key) => sum + (Array.isArray(data[key]) ? data[key].length : 0),
+      0,
+    );
+    if (total > 5000) throw new RangeError("5000 registros");
+  }
   const b = backupSchema.parse(raw);
   if (canonical(raw) !== canonical(b)) throw new RangeError();
   for (const { id, data: r } of b.shopping) {

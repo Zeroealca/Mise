@@ -31,16 +31,28 @@ export default function BackupPanel({
     !lifetime.aborted &&
     allowed(db.account) &&
     db.account.workspace.role === "OWNER";
-  async function run(work: () => Promise<void>) {
+  async function run(
+    action: "exportar" | "importar",
+    work: () => Promise<void>,
+  ) {
     wait(true);
     tell("");
     set(undefined);
     try {
       if (!authorized()) throw new Error();
       await work();
-    } catch {
+    } catch (error) {
+      const reason =
+        error instanceof RangeError &&
+        ["10 MB", "5000 registros"].includes(error.message)
+          ? "Se superó el límite de " + error.message + "."
+          : "Revisa la sesión, el formato, el espacio y las referencias.";
       tell(
-        "No se pudo procesar el respaldo. Revisa la sesión, el formato, el espacio y las referencias. No se importaron cambios.",
+        "No se pudo " +
+          action +
+          " el respaldo. " +
+          reason +
+          (action === "importar" ? " No se importaron cambios." : ""),
       );
     } finally {
       wait(false);
@@ -48,12 +60,14 @@ export default function BackupPanel({
   }
   if (!authorized()) return null;
   return (
-    <section className="grid gap-2">
+    <section
+      className="grid gap-2 backup-panel"
+      data-editing={busy || !!batch || undefined}
+    >
       <p>
-        Solo datos locales visibles de {db.account.workspace.name}. Incluye
-        ediciones guardadas. Excluye sesiones, bajas, listas de planes
-        eliminados, archivo de recuperación y versiones remotas en conflicto.
-        Guarda el archivo en privado.
+        Copia privada de {db.account.workspace.name} con los datos locales
+        guardados y visibles. No incluye sesiones, bajas, compras de planes
+        eliminados, recuperación ni versiones remotas en conflicto.
       </p>
       {!!pending && (
         <strong>
@@ -64,7 +78,7 @@ export default function BackupPanel({
       <button
         disabled={busy}
         onClick={() =>
-          void run(async () => {
+          void run("exportar", async () => {
             const text = await exportBackup(db);
             if (!authorized()) throw new Error();
             const link = document.createElement("a");
@@ -90,8 +104,8 @@ export default function BackupPanel({
               const file = e.target.files?.[0];
               e.target.value = "";
               if (file)
-                void run(async () => {
-                  if (file.size > maxBackup) throw new Error();
+                void run("importar", async () => {
+                  if (file.size > maxBackup) throw new RangeError("10 MB");
                   const plan = await preview(
                     db,
                     new TextDecoder("utf-8", { fatal: true }).decode(
@@ -142,7 +156,7 @@ export default function BackupPanel({
           <button
             disabled={busy || !batch.rows.length}
             onClick={() =>
-              void run(async () => {
+              void run("importar", async () => {
                 await commitImport(batch, authorized);
                 tell("Copias guardadas localmente.");
               })

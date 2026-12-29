@@ -1,7 +1,74 @@
 import { gateKey } from "./access";
 
-export const updateNotice =
-  "Hay una nueva versión de Mise. Guarda tus cambios y cierra todas las ventanas de la aplicación. Vuelve a abrir Mise para completar la actualización.";
+const updateNotice = "Hay una nueva versión de Mise.";
+export const checking = "Comprobando las pestañas…";
+const deferred =
+  "Actualización aplazada. Guarda o cancela las ediciones y comprueba que las pestañas respondan.";
+let prepared: ServiceWorker | null = null;
+
+function coordinate(notify: (message: string) => void) {
+  const workers = navigator.serviceWorker;
+  workers.addEventListener("message", async (event) => {
+    const port = event.ports[0];
+    if (event.data?.type !== "MISE_FREEZE" || !port) return;
+    const registration = await workers.getRegistration();
+    if (
+      !event.source ||
+      event.source !== registration?.waiting ||
+      prepared ||
+      Date.now() >= event.data.deadline ||
+      document.querySelector(
+        "[data-editing],dialog[open],#print-plan,form.book,form.config",
+      )
+    ) {
+      port.postMessage("busy");
+      return;
+    }
+    prepared = registration.waiting;
+    document.body.inert = true;
+    const resume = () => {
+      prepared = null;
+      document.body.inert = false;
+      port.close();
+      notify(deferred);
+    };
+    const timer = window.setTimeout(resume, 10000);
+    port.onmessage = (e) => {
+      if (e.data === "deferred") {
+        clearTimeout(timer);
+        resume();
+      }
+    };
+    port.postMessage("ready");
+  });
+  workers.addEventListener("controllerchange", () => {
+    if (prepared && workers.controller === prepared) location.reload();
+  });
+}
+
+export async function applyUpdate(notify: (message: string) => void) {
+  notify(checking);
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration?.waiting) {
+      await registration?.update();
+      notify(deferred);
+      return;
+    }
+    const channel = new MessageChannel();
+    const timer = window.setTimeout(() => notify(deferred), 8000);
+    channel.port1.onmessage = (event) => {
+      clearTimeout(timer);
+      channel.port1.close();
+      if (event.data !== "activating") notify(deferred);
+    };
+    registration.waiting.postMessage({ type: "MISE_ACTIVATE" }, [
+      channel.port2,
+    ]);
+  } catch {
+    notify(deferred);
+  }
+}
 
 function watch(registration: ServiceWorkerRegistration, notify: () => void) {
   const observe = () => {
@@ -37,9 +104,14 @@ async function historicalGrant() {
   });
 }
 
-export async function prepareShell(start: () => void, notify: () => void) {
+export async function prepareShell(
+  start: () => void,
+  show: (message: string) => void,
+) {
+  const notify = () => show(updateNotice);
   if (!import.meta.env.PROD || !window.indexedDB) return start();
   const workers = navigator.serviceWorker;
+  if (workers) coordinate(show);
   // Register independently of local startup. A network failure must not
   // delay access to a current, authorized offline installation.
   void workers?.register("/sw.js").then(
@@ -50,10 +122,12 @@ export async function prepareShell(start: () => void, notify: () => void) {
   );
   try {
     if (!(await historicalGrant())) return start();
-    notify();
+    show(
+      "Esperando una actualización compatible. Guarda tus ediciones en las demás pestañas.",
+    );
     if (!workers) return;
     // A hard reload may be uncontrolled. An old active worker cannot
-    // acknowledge this request. Closing all windows allows natural activation.
+    // acknowledge this request. Do not open a legacy database without consent.
     const active = (await workers.ready).active;
     if (!active) return;
     const channel = new MessageChannel();

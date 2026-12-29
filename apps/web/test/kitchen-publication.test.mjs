@@ -111,7 +111,7 @@ test(
     await p.goto(url);
     await hold.waitForFunction(() => window.blocking);
     assert.equal(await p.getByText("Hola, Eva").count(), 0);
-    await p.getByText(/cierra las otras pestañas/).waitFor();
+    await p.getByText(/Si la espera continúa/).waitFor();
     await hold.evaluate(() => window.legacy.close());
     await see(p, "Sincronizado");
     assert.deepEqual(

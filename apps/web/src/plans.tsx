@@ -483,7 +483,17 @@ export default function Planner({
   if (shopping) {
     return (
       <section className="book planner">
-        <h2>Compras</h2>
+        <div className="basket-heading">
+          <h2>Compras</h2>
+          {choice && (
+            <button
+              className="secondary"
+              onClick={() => go({ page: "Planes", id: choice.id })}
+            >
+              Volver al plan
+            </button>
+          )}
+        </div>
         {selected && !item && (
           <p role="alert">Este plan ya no está disponible.</p>
         )}
@@ -515,12 +525,6 @@ export default function Planner({
         )}
         {choice && (
           <>
-            <button
-              className="secondary"
-              onClick={() => go({ page: "Planes", id: choice.id })}
-            >
-              Volver al plan
-            </button>
             <Suspense fallback="Preparando lista…">
               <Shopping
                 key={choice.id}

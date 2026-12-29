@@ -28,8 +28,13 @@ import {
 import { allowed, AuthorizationLifetime } from "./access";
 import { explain } from "./recipe-errors";
 
-type Saved = { data: Purchase; context: EditContext };
-type Row = { data: Purchase; context?: EditContext; need?: Need };
+type Saved = { ack?: unknown; data: Purchase; context: EditContext };
+type Row = {
+  ack?: unknown;
+  data: Purchase;
+  context?: EditContext;
+  need?: Need;
+};
 type AmountEdit = {
   original: Row;
   value: string;
@@ -39,6 +44,13 @@ const rowKey = ({ data, context }: Row) =>
   data.ingredientId ? productKey(data) : context!.aggregateId;
 // Demand (people, display unit, recipe) is independent of the purchase.
 function sameRevision(a: Row, b: Row) {
+  if (
+    a.context?.draftId &&
+    !b.context?.draftId &&
+    b.ack === a.context.draftId &&
+    b.context?.remoteVersion === a.context.baseVersion
+  )
+    return true;
   return (
     a.context?.baseVersion === b.context?.baseVersion &&
     a.context?.remoteVersion === b.context?.remoteVersion &&
@@ -182,12 +194,13 @@ export default function Shopping({
   const [error, warn] = useState("");
   useEffect(() => {
     const sub = liveQuery(() =>
-      db.transaction("r", db.remote, db.drafts, async () => {
+      db.transaction("r", db.remote, db.drafts, db.meta, async () => {
         const rows = (await db.visible()).filter(
           (r) => r.entity === "shopping" && r.payload?.planId === id,
         );
         return Promise.all(
           rows.map(async (r) => ({
+            ack: await db.meta.get("ack:" + r.aggregateId),
             data: shoppingSchema.parse(r.payload),
             context: (await db.edit(r.aggregateId)).context,
           })),
@@ -213,81 +226,84 @@ export default function Shopping({
   const savedRanges = new Map(saved?.map(({ data: r }) => [r.listId, r]));
   return (
     <div className="shopping">
-      <h3>Lista de compras</h3>
-      <label>
-        Alcance
-        <select
-          value={mode}
-          onChange={(e) => canSwitch() && choose(e.target.value)}
-        >
-          {["Plan completo", "Semana", "Día", "Intervalo"].map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
-      </label>
-      {mode === "Semana" ? (
+      <h3 className="sr-only">Lista de compras</h3>
+      <div className="basket-range">
         <label>
-          Semana del plan
+          Alcance
           <select
-            value={week}
-            onChange={(e) => canSwitch() && move(Number(e.target.value))}
+            value={mode}
+            onChange={(e) => canSwitch() && choose(e.target.value)}
           >
-            {Array.from({ length: p.weeks }, (_, i) => (
-              <option value={i} key={i}>
-                {i + 1} · {calendar(p.start, i * 7)}
-              </option>
+            {["Plan completo", "Semana", "Día", "Intervalo"].map((v) => (
+              <option key={v}>{v}</option>
             ))}
           </select>
         </label>
-      ) : (
-        mode !== "Plan completo" && (
+        {mode === "Semana" ? (
           <label>
-            Desde
+            Semana del plan
+            <select
+              value={week}
+              onChange={(e) => canSwitch() && move(Number(e.target.value))}
+            >
+              {Array.from({ length: p.weeks }, (_, i) => (
+                <option value={i} key={i}>
+                  {i + 1} · {calendar(p.start, i * 7)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          mode !== "Plan completo" && (
+            <label>
+              Desde
+              <input
+                type="date"
+                min={p.start}
+                max={last}
+                value={day}
+                onChange={(e) => canSwitch() && pick(e.target.value)}
+              />
+            </label>
+          )
+        )}
+        {mode === "Intervalo" && (
+          <label>
+            Hasta
             <input
               type="date"
-              min={p.start}
+              min={day}
               max={last}
-              value={day}
-              onChange={(e) => canSwitch() && pick(e.target.value)}
+              value={until}
+              onChange={(e) => canSwitch() && finish(e.target.value)}
             />
           </label>
-        )
-      )}
-      {mode === "Intervalo" && (
-        <label>
-          Hasta
-          <input
-            type="date"
-            min={day}
-            max={last}
-            value={until}
-            onChange={(e) => canSwitch() && finish(e.target.value)}
-          />
-        </label>
-      )}
-      {savedRanges.size > 0 && (
-        <label>
-          Listas con cambios
-          <select
-            value=""
-            onChange={(e) => {
-              const r = savedRanges.get(e.target.value);
-              if (r && canSwitch()) {
-                pick(r.start);
-                finish(r.end);
-                choose("Intervalo");
-              }
-            }}
-          >
-            <option value="">Abrir intervalo…</option>
-            {[...savedRanges.values()].map((r) => (
-              <option key={r.listId} value={r.listId}>
-                {r.start} – {r.end}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+        )}
+        {savedRanges.size > 0 && (
+          <label>
+            Listas con cambios
+            <select
+              value=""
+              onChange={(e) => {
+                const r = savedRanges.get(e.target.value);
+                if (r && canSwitch()) {
+                  pick(r.start);
+                  finish(r.end);
+                  choose("Intervalo");
+                }
+              }}
+            >
+              <option value="">Abrir intervalo…</option>
+              {[...savedRanges.values()].map((r) => (
+                <option key={r.listId} value={r.listId}>
+                  {r.start} – {r.end}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      <small>Cada intervalo guarda su propio progreso.</small>{" "}
       {error && <p role="alert">{error}</p>}
       {!valid ? (
         <p role="alert">Elige fechas ordenadas dentro del plan.</p>
@@ -435,12 +451,13 @@ function Checklist({
       wait(false);
     }
   }
+  const [adding, setAdding] = useState(false);
   const [manuals, setManuals] = useState(new Map<string, ManualEdit>());
   const dirty = manuals.size > 0 || [...edits.values()].some((e) => !!e.value);
   useEffect(() => {
-    report(dirty);
+    report(dirty || busy);
     return () => report(false);
-  }, [dirty, report]);
+  }, [dirty, busy, report]);
   function changeManual(key: string, edit?: ManualEdit) {
     setManuals((previous) => {
       const result = new Map(previous);
@@ -555,24 +572,86 @@ function Checklist({
   const present = new Set(rows.map(rowKey));
   return (
     <>
-      <p>{title}</p>
-      <p aria-live="polite">
-        {count} de {active.length} comprados
-      </p>
-      <progress
-        className="w-full "
-        aria-label="Progreso de compras"
-        max={active.length || 1}
-        value={count}
-      />
-      <label>
-        Mostrar
-        <select value={filter} onChange={(e) => show(e.target.value)}>
-          {["Todos", "Pendientes", "Comprados"].map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
-      </label>
+      <div className="basket-status" data-editing={dirty || busy || undefined}>
+        <div>
+          <p>
+            {new Intl.DateTimeFormat("es", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+              timeZone: "UTC",
+            }).formatRange(new Date(start), new Date(end))}{" "}
+            · {p.people} {p.people === 1 ? "persona" : "personas"}
+          </p>
+          <p aria-live="polite">
+            {count} de {active.length} comprados
+          </p>
+          <progress
+            className="w-full "
+            aria-label="Progreso de compras"
+            max={active.length || 1}
+            value={count}
+          />
+        </div>
+        <label>
+          Mostrar
+          <select value={filter} onChange={(e) => show(e.target.value)}>
+            {["Todos", "Pendientes", "Comprados"].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="basket-tools">
+        {writable && (
+          <details onToggle={(e) => setAdding(e.currentTarget.open)}>
+            <summary className="cursor-pointer">Producto adicional</summary>
+            {adding && manual()}
+          </details>
+        )}
+        <button
+          className="secondary"
+          onClick={() =>
+            void Promise.resolve()
+              .then(() =>
+                navigator.clipboard.writeText(
+                  [p.name, title, ...lines].join("\n"),
+                ),
+              )
+              .then(
+                () => tell("Lista copiada."),
+                () => tell("Revisa el permiso del portapapeles."),
+              )
+          }
+        >
+          Copiar lista
+        </button>
+        <details className="pdf-options">
+          <summary>Configurar PDF</summary>
+          <div>
+            {["Calendario", "Compras", "Recetas"].map((name, i) => (
+              <label key={name}>
+                <input
+                  type="checkbox"
+                  checked={sections[i]}
+                  onChange={() =>
+                    enable(sections.map((v, j) => (i === j ? !v : v)))
+                  }
+                />
+                {name}
+              </label>
+            ))}
+            <p>
+              Se genera en este dispositivo con los datos guardados del
+              intervalo. Elige «Guardar como PDF», A4 y sin encabezados del
+              navegador.
+            </p>
+          </div>
+        </details>
+        <button disabled={!sections.some(Boolean)} onClick={() => void print()}>
+          Imprimir o guardar PDF
+        </button>
+      </div>
       {message && <p role="status">{message}</p>}
       {[...manuals].map(
         ([key, draft]) =>
@@ -615,7 +694,7 @@ function Checklist({
               : undefined;
           const compatible = !editing || editing.original.data.unit === r.unit;
           return (
-            <article key={key}>
+            <article key={key} className={done ? "purchased" : undefined}>
               <label>
                 <input
                   type="checkbox"
@@ -669,7 +748,7 @@ function Checklist({
                           return;
                         }
                         if (!compatible) return;
-                        const base = reviewing ?? editing.original;
+                        const base = reviewing ?? row;
                         if (await save(base.context, { ...r, name, bought }))
                           edit(key);
                       }}
@@ -760,47 +839,6 @@ function Checklist({
             </article>
           );
         })}
-      {writable && (
-        <details>
-          <summary className="cursor-pointer">Producto adicional</summary>
-          {manual()}
-        </details>
-      )}
-      <button
-        className="secondary"
-        onClick={() =>
-          void Promise.resolve()
-            .then(() =>
-              navigator.clipboard.writeText(
-                [p.name, title, ...lines].join("\n"),
-              ),
-            )
-            .then(
-              () => tell("Lista copiada."),
-              () => tell("Revisa el permiso del portapapeles."),
-            )
-        }
-      >
-        Copiar lista
-      </button>
-      <h3>Exportar a PDF</h3>
-      {["Calendario", "Compras", "Recetas"].map((name, i) => (
-        <label key={name}>
-          <input
-            type="checkbox"
-            checked={sections[i]}
-            onChange={() => enable(sections.map((v, j) => (i === j ? !v : v)))}
-          />
-          {name}
-        </label>
-      ))}
-      <p>
-        Elige «Guardar como PDF» en impresión, papel A4 y sin encabezados del
-        navegador.
-      </p>
-      <button disabled={!sections.some(Boolean)} onClick={() => void print()}>
-        Imprimir o guardar PDF
-      </button>
     </>
   );
 }

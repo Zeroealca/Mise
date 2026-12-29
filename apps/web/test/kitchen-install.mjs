@@ -304,7 +304,7 @@ test("V81D-02 failed installs keep the previous offline document until a complet
 function nextRevision() {
   let staged = false;
   const sw = readFileSync(resolve(current, "sw.js"), "utf8");
-  assert.doesNotMatch(sw, /skipWaiting\(|importScripts\(|update-guard\.js/);
+  assert.doesNotMatch(sw, /importScripts\(|update-guard\.js/);
   return {
     stage() {
       staged = true;
@@ -325,6 +325,9 @@ test("compatible worker waits through a partial purchase and activates on close"
   await update(p);
   await untilTrue(() => waiting(p));
   await p.getByText(/Hay una nueva versión/).waitFor();
+  await click(p, "Actualizar Mise");
+  await p.getByText(/Actualización aplazada/).waitFor();
+  assert.equal(await waiting(p), true);
   assert.equal(await amount(p).inputValue(), "200");
   await click(p, "Registrar compra");
   await p.getByText(/Comprado 200 g/).waitFor();
@@ -418,7 +421,9 @@ test(
       if (request.url().includes("/api/")) api.push(request.url());
     });
     await q.goto(url);
-    await q.getByText(/Guarda tus cambios y cierra/).waitFor();
+    await q
+      .getByText(/Esperando una actualización compatible|Hay una nueva versión/)
+      .waitFor();
     await q.waitForFunction(() => !!navigator.serviceWorker.controller);
     // Observe the real worker decision through another channel, without delaying
     // the page's own request or replacing its controller.

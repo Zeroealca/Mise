@@ -183,15 +183,44 @@ test(
     });
     await untilTrue(() => waiting(page));
     await page.getByText(/Hay una nueva versión/).waitFor();
-    await shown("Pendientes: 1");
-    await page.close();
-    page = await context.newPage();
-    page.setDefaultTimeout(6500);
-    await page.goto(origin);
+    if (process.env.MISE_SHOPPING_SHOTS)
+      await page.screenshot({
+        path: process.env.MISE_SHOPPING_SHOTS + "/actualizar.png",
+      });
     await shown("Pendientes: 1");
     const other = await context.newPage();
     await other.goto(origin);
     await other.getByText("Hola, Ana").waitFor();
+    const button = (tab, name) =>
+      tab.getByRole("button", { name, exact: true }).click();
+    await button(other, "Recetas");
+    await button(other, "Nueva receta");
+    const input = other.getByLabel("Nombre de la receta", { exact: true });
+    await input.fill("Sin guardar");
+    await button(page, "Actualizar Mise");
+    await page.getByText(/Actualización aplazada/).waitFor();
+    assert.equal(await input.inputValue(), "Sin guardar");
+    assert.equal(await waiting(page), true);
+    other.once("dialog", (d) => d.accept());
+    await button(other, "Cancelar");
+    await other.getByRole("button", { name: "Nueva receta" }).waitFor();
+    // A same-origin window without the protocol cannot consent.
+    const legacy = await context.newPage();
+    await legacy.goto(origin + "/mise-192.png");
+    await button(page, "Actualizar Mise");
+    await page.getByText(/Actualización aplazada/).waitFor();
+    assert.equal(await waiting(page), true);
+    assert.equal(await page.evaluate(() => document.body.inert), false);
+    await legacy.close();
+    await context.setOffline(true);
+    await Promise.all([
+      page.waitForEvent("domcontentloaded"),
+      other.waitForEvent("domcontentloaded"),
+      button(page, "Actualizar Mise"),
+    ]);
+    await shown("Pendientes: 1");
+    await other.getByText("Hola, Ana").waitFor();
+    assert.equal(await waiting(page), false);
     let warning = "";
     page.once("dialog", async (d) => {
       warning = d.message();

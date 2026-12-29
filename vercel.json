@@ -1,6 +1,10 @@
 {
   "git": {
-    "deploymentEnabled": { "feat/protein-variety": false, "main": false }
+    "deploymentEnabled": {
+      "feat/protein-variety": false,
+      "feat/f6-4-5": false,
+      "main": false
+    }
   },
   "installCommand": "pnpm install --prod=false --frozen-lockfile",
   "buildCommand": "pnpm build",

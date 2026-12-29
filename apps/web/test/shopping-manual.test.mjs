@@ -210,9 +210,9 @@ test(
     await input(q, "name").fill("Vinagre");
     await click(q, "Guardar producto");
     await see(q, "Opciones de Vinagre");
-    await open(q);
-    await open(q);
     await see(q, "Sincronizado");
+    await open(q);
+    await open(q);
     await input(q, "amount").fill("1/3");
     await click(manual(q), "Registrar compra");
     await manual(q)
@@ -251,5 +251,43 @@ test(
       unit: "L",
       note: "Botella",
     });
+    await t.test(
+      "V83-02 opening the total before the rename receipt keeps the exact proposal",
+      async () => {
+        const held = Promise.withResolvers();
+        const release = Promise.withResolvers();
+        await q.route(
+          "**/sync/push",
+          async (route) => {
+            const response = await route.fetch();
+            assert.ok(response.ok());
+            held.resolve();
+            await release.promise;
+            await route.fulfill({ response });
+          },
+          { times: 1 },
+        );
+        await input(q, "name").fill("Vinagre blanco");
+        await click(q, "Guardar producto");
+        await see(q, "Opciones de Vinagre blanco");
+        await held.promise;
+        await open(q);
+        await open(q);
+        await input(q, "amount").fill("2/3");
+        release.resolve();
+        await see(q, "Sincronizado");
+        assert.equal(await input(q, "amount").inputValue(), "2/3");
+        await click(manual(q), "Registrar compra");
+        await manual(q)
+          .getByText(/Comprado 2\/3 L/)
+          .waitFor();
+        assert.equal(
+          await manual(q)
+            .getByText(/La compra cambió/)
+            .count(),
+          0,
+        );
+      },
+    );
   },
 );

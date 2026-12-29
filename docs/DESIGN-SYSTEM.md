@@ -43,3 +43,9 @@ Contrastes calculados con luminancia relativa sRGB, en orden claro y oscuro. Tex
 - Hasta 64 rem, cuatro destinos inferiores fijos con icono, texto, relleno y aria-current. Se reserva la altura medida de la barra, incluidos los márgenes seguros. El área desplazable usa dvh. Desde 42 rem las acciones pueden ocupar su ancho natural. Las comidas se distribuyen según espacio disponible con un mínimo de 16 rem por columna.
 - Desde 64 rem, lateral de 15 rem, marca y navegación persistentes. Perfil al pie con altura suficiente o en la cabecera si la ventana es baja. Contenido general hasta 70 rem. Lectura, compras y formularios hasta 48 rem.
 - Controles principales de 46 px como mínimo con tamaño de texto predeterminado. Foco de 3 px separado otros 3. Las acciones repetidas de receta, ingrediente y plato incluyen descripciones contextuales. Probar también con teclado virtual, zoom, lector de pantalla y equipos reales antes de aceptar.
+
+## F6.4 y F6.5 · Compras y cuenta
+
+El selector de plan comparte cabecera con el regreso a Planes. El intervalo, las personas, el filtro y el progreso preceden a las herramientas. El resumen permanece visible al desplazarse desde 42 rem de altura y deja espacio para el foco. Casilla y tachado distinguen los productos comprados. La configuración PDF se expande en la lista y la impresión A4 usa fuentes locales y colores fijos sobre blanco.
+
+Perfil agrupa identidad, cocina, apariencia, sincronización y respaldo. El cierre permanece accesible al desplazarse. Mi cocina ofrece un nivel de regreso por pantalla. Los conflictos muestran las dos versiones antes de las acciones. La confirmación de salida usa los colores destructivos. Ver [capturas de referencia](F6.4-5/README.md).

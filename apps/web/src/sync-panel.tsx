@@ -191,9 +191,12 @@ export function SyncPanel({
         .limit(20)
         .toArray();
       const names = new Map<string, string>();
+      const plans = new Map<string, string>();
       if (entries.length) {
         const blocked = await db.blockedIngredients();
         for (const row of await db.visible()) {
+          if (row.entity === "plan")
+            plans.set(row.aggregateId, String(row.payload?.name));
           if (row.entity === "ingredient" && !blocked.has(row.aggregateId))
             names.set(row.aggregateId, String(row.payload?.name));
         }
@@ -254,7 +257,10 @@ export function SyncPanel({
           return [
             r.name,
             r.start + " – " + r.end,
-            r.ingredientId ? "Del plan" : "Manual",
+            (r.ingredientId ? "Del plan " : "Manual · ") +
+              (plans.get(r.planId) ?? "Plan no disponible") +
+              " · ref. " +
+              r.planId.slice(-8),
             r.excluded ? "Excluido" : "",
             r.quantity,
             typeof r.bought === "boolean"
@@ -465,7 +471,6 @@ export function SyncPanel({
       actions={
         <>
           <button
-            className="secondary"
             disabled={state === "busy" || state === "upgrade"}
             onClick={(e) => {
               e.currentTarget.closest("dialog")?.close();
@@ -475,6 +480,19 @@ export function SyncPanel({
           >
             Sincronizar ahora
           </button>
+          {(issues.length > 0 || copyCount > 0) && (
+            <button
+              className="secondary"
+              onClick={(e) => {
+                e.currentTarget.closest("dialog")?.close();
+                const recovery = document.getElementById("recovery");
+                recovery?.focus({ preventScroll: true });
+                recovery?.scrollIntoView({ block: "start" });
+              }}
+            >
+              Revisar cambios y recuperación
+            </button>
+          )}
           {account.workspace.role === "OWNER" && (
             <Suspense fallback="Abriendo respaldo…">
               <button
@@ -486,17 +504,6 @@ export function SyncPanel({
               </button>
               {backup && <BackupPanel db={db} pending={pending} />}
             </Suspense>
-          )}
-          {(issues.length > 0 || copyCount > 0) && (
-            <button
-              className="secondary"
-              onClick={(e) => {
-                e.currentTarget.closest("dialog")?.close();
-                document.getElementById("recovery")?.focus();
-              }}
-            >
-              Revisar cambios y recuperación
-            </button>
           )}
           <button
             className="danger"
@@ -605,7 +612,12 @@ export function SyncPanel({
           />
         )}
       </Suspense>
-      <div id="recovery" tabIndex={-1} className="grid gap-3">
+      <div
+        data-editing={dirty || undefined}
+        id="recovery"
+        tabIndex={-1}
+        className="grid gap-3"
+      >
         {!review && warning && <p role="alert">{warning}</p>}
         {copyCount > 0 && <RecoveryArchive db={db} count={copyCount} />}
         {issues.length > 0 && (
@@ -640,6 +652,12 @@ export function SyncPanel({
                 <p className="whitespace-pre-wrap">Servidor: {i.remote}</p>
               </>
             )}
+            {i.entity === "shopping" && i.remoteVersion > 0 && (
+              <small>
+                Conservar tu edición enviará la compra local. Aceptar la versión
+                del servidor sustituirá los cambios locales de este producto.
+              </small>
+            )}
             {i.reason && (
               <p>{reasons[i.reason] ?? "Revisa los datos de la operación."}</p>
             )}
@@ -664,6 +682,7 @@ export function SyncPanel({
                 )
                 .map((choice) => (
                   <button
+                    className={choice === "local" ? undefined : "secondary"}
                     key={choice}
                     onClick={() => {
                       if (

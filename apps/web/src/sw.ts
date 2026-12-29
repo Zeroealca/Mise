@@ -46,8 +46,67 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// A missing vote (including a legacy or suspended client) is a veto.
+async function activateTogether() {
+  const windows = () =>
+    self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const peers = await windows();
+  const ports: MessagePort[] = [];
+  let committed = false;
+  const deadline = Date.now() + 3000;
+  try {
+    const votes = await Promise.all(
+      peers.map(
+        (client) =>
+          new Promise<boolean>((resolve) => {
+            const { port1, port2 } = new MessageChannel();
+            ports.push(port1);
+            const timer = setTimeout(() => resolve(false), 3000);
+            port1.onmessage = (e) => {
+              clearTimeout(timer);
+              resolve(e.data === "ready");
+            };
+            client.postMessage({ type: "MISE_FREEZE", deadline }, [port2]);
+          }),
+      ),
+    );
+    if (!votes.length || votes.includes(false)) return;
+    const current = await windows();
+    if (
+      current.length !== peers.length ||
+      current.some((c) => !peers.some((p) => p.id === c.id)) ||
+      Date.now() >= deadline
+    )
+      return;
+    await self.skipWaiting();
+    committed = true;
+    return true;
+  } finally {
+    for (const port of ports) {
+      port.postMessage(committed ? "activating" : "deferred");
+      port.close();
+    }
+  }
+}
+
 self.addEventListener("message", (event) => {
-  // Even the sending window can be editing. Only the browser may activate us.
+  if (
+    event.data?.type === "MISE_ACTIVATE" &&
+    event.ports[0] &&
+    event.source &&
+    "id" in event.source
+  ) {
+    event.waitUntil(
+      navigator.locks
+        .request("mise-update", { ifAvailable: true }, async (lock) => {
+          return lock && (await activateTogether());
+        })
+        .then(
+          (ok) => event.ports[0]?.postMessage(ok ? "activating" : "deferred"),
+          () => event.ports[0]?.postMessage("deferred"),
+        ),
+    );
+  }
   if (event.data?.type === "SKIP_WAITING") {
     event.source?.postMessage({ type: "MISE_UPDATE_BUSY" });
   }

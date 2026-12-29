@@ -21,7 +21,7 @@ export function AuthForm({
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm<Fields>({ resolver: zodResolver(authFormSchema(signup)) });
   const reason = new URLSearchParams(location.search).get("error");
   const [message, setMessage] = useState(
@@ -116,7 +116,11 @@ export function AuthForm({
     );
   const title = signup ? "Crear cuenta" : "Iniciar sesión";
   return (
-    <form noValidate onSubmit={handleSubmit(submit)}>
+    <form
+      data-editing={isDirty || isSubmitting || redirecting || undefined}
+      noValidate
+      onSubmit={handleSubmit(submit)}
+    >
       <h2>{title}</h2>
       <fieldset disabled={isSubmitting || redirecting} className="grid gap-4">
         {signup && field("name", "Nombre", "text", "name")}

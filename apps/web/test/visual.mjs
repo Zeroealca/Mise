@@ -12,6 +12,7 @@ const make = (name) => ({
     role: "OWNER",
     membershipId: crypto.randomUUID(),
     hasOtherMembers: false,
+    sharingMode: "active",
   },
   context: crypto.randomUUID(),
   protocol: 3,
@@ -65,7 +66,9 @@ try {
   const click = (name) =>
     p.getByRole("button", { name, exact: true }).first().click();
   const field = (name) => p.getByLabel(name, { exact: true }).first();
+  const purchases = process.env.MISE_SHOPPING_SHOTS;
   async function shot(name) {
+    if (purchases && !name.startsWith("f6-")) return;
     console.log(name);
     for (const [width, height, colorScheme] of [
       [320, 640, "light"],
@@ -85,17 +88,35 @@ try {
           shell.scrollWidth - shell.clientWidth,
         );
       });
+      if (purchases)
+        await p.evaluate((name) => {
+          if (name === "f6-pdf")
+            document
+              .querySelector(".pdf-options")
+              .scrollIntoView({ block: "center" });
+          const dialog = document.querySelector("dialog[open]");
+          if (dialog) {
+            dialog.scrollTop = 0;
+            if (name === "f6-respaldo")
+              document
+                .querySelector(".backup-panel")
+                .scrollIntoView({ block: "center" });
+            if (dialog.scrollWidth > dialog.clientWidth)
+              throw new Error("Dialog overflow");
+          }
+        }, name);
       if (!before) assert.equal(overflow, 0, name + " " + width);
       if (process.env.MISE_SKIP_SCREENSHOTS === "1") continue;
       await p.screenshot({
-        path:
-          "docs/F6.2-3/" +
-          (before ? "antes" : "despues") +
-          "/" +
-          name +
-          "-" +
-          width +
-          ".png",
+        path: purchases
+          ? purchases + "/" + name + "-" + width + ".png"
+          : "docs/F6.2-3/" +
+            (before ? "antes" : "despues") +
+            "/" +
+            name +
+            "-" +
+            width +
+            ".png",
       });
     }
   }
@@ -174,10 +195,30 @@ try {
   await click("Generar plan");
   await click("Bloquear");
   await p.getByText("Desbloquear", { exact: true }).first().waitFor();
+  if (purchases) {
+    await click("Lista de compras y PDF");
+    await p.locator(".shopping article").first().waitFor();
+    await p.locator(".shopping article input[type=checkbox]").first().click();
+    await p.locator(".purchased").first().waitFor();
+    await shot("f6-compras");
+    await p.getByText("Configurar PDF").click();
+    await shot("f6-pdf");
+    await click("Perfil y preferencias");
+    await p.getByText("Mi cocina", { exact: true }).waitFor();
+    await shot("f6-perfil");
+    await click("Respaldo JSON");
+    await p.getByText("Exportar JSON").waitFor();
+    await shot("f6-respaldo");
+    await click("Mi cocina");
+    await p.locator(".kitchen").waitFor();
+    await shot("f6-cocina");
+    await click("Cerrar");
+    await click("Volver al plan");
+  }
   await shot("plan");
   await click("Mis planes");
   await shot("historial");
-  if (!before) {
+  if (!before && !purchases) {
     await p.setViewportSize({ width: 390, height: 844 });
     await click("Quincena en familia");
     const first = p.locator(".meal-row").first();

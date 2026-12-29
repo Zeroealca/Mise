@@ -21,6 +21,12 @@ type Props = {
 };
 type List = "members" | "invites";
 type View = List | "home" | "rename" | "join" | "leave" | "issue" | "code";
+const reference = (id: string) =>
+  "Invitación n.º " +
+  parseInt(id.replaceAll("-", "").slice(-10), 16)
+    .toString()
+    .padStart(13, "0")
+    .replace(/(\d)(?=(\d{3})+$)/g, "$1 ");
 const states = {
   used: "Utilizada",
   pending: "Disponible",
@@ -358,6 +364,7 @@ export default function Kitchen({
   return (
     <section
       className="kitchen"
+      data-view={view}
       ref={root}
       tabIndex={-1}
       data-editing={busy || unsaved || issued ? true : undefined}
@@ -478,7 +485,7 @@ export default function Kitchen({
             <h3>Invitaciones</h3>
             {lost && (
               <p role="alert">
-                No se recuperó el código de la solicitud {lost.slice(0, 8)}.
+                No se recuperó el código de la solicitud {reference(lost)}.
                 Busca esa referencia y revócala si está disponible antes de
                 generar otro.
               </p>
@@ -493,7 +500,7 @@ export default function Kitchen({
               <div className="kitchen-row" key={i.id}>
                 <div>
                   <strong>
-                    {states[i.state]} · {i.id.slice(0, 8)}
+                    {states[i.state]} · {reference(i.id)}
                   </strong>
                   <br />
                   <small>
@@ -509,7 +516,7 @@ export default function Kitchen({
                 {i.state === "pending" && (
                   <button
                     className="danger"
-                    aria-label={"Revocar " + i.id.slice(0, 8)}
+                    aria-label={"Revocar " + reference(i.id)}
                     onClick={() => remove("invites", i.id, "")}
                   >
                     Revocar
@@ -537,9 +544,8 @@ export default function Kitchen({
           <>
             <h3>Invita a alguien de confianza</h3>
             <p>
-              Quien se una podrá ver, editar y eliminar recetas, incluidos los
-              borradores, planes y compras. Podrá consultar el historial
-              sincronizado disponible.
+              Podrá ver el historial sincronizado y ver, editar o eliminar
+              recetas, borradores, planes y compras.
             </p>
             <p>
               Tu archivo de recuperación, sesiones y credenciales quedan fuera.
@@ -650,8 +656,8 @@ export default function Kitchen({
                   Invitación válida hasta el {date(preview.expiresAt)}
                 </small>
                 <p>
-                  Tu cocina original quedará guardada e inactiva. No se
-                  trasladarán tus datos. Al salir recuperarás tu cocina.
+                  Tu cocina quedará inactiva, sin trasladar datos. La
+                  recuperarás al salir.
                 </p>
                 <strong>
                   {preview.revokesPending
@@ -670,8 +676,7 @@ export default function Kitchen({
               </>
             )}
             <p>
-              Sincroniza también tus otros dispositivos. Los cambios que solo
-              estén allí no se trasladarán.{" "}
+              Sincroniza tus otros equipos. Los cambios locales no se trasladan.{" "}
               {preview
                 ? "El archivo de recuperación de tu cocina quedará inaccesible mientras esté inactiva."
                 : "Dejarás de tener acceso al archivo de recuperación de esta membresía."}
@@ -704,7 +709,11 @@ export default function Kitchen({
                 Sincronizar antes de continuar
               </button>
             )}
-            <button disabled={dirty || pending === null} onClick={change}>
+            <button
+              className={preview ? undefined : "confirm-danger"}
+              disabled={dirty || pending === null}
+              onClick={change}
+            >
               {preview ? "Confirmar incorporación" : "Confirmar salida"}
             </button>
           </>

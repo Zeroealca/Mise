@@ -87,7 +87,7 @@ test(
     });
     await p.goto(url);
     await p
-      .getByText(/Guarda tus cambios y cierra todas las ventanas/)
+      .getByText(/Esperando una actualización compatible|Hay una nueva versión/)
       .waitFor();
     await p.waitForFunction(() => window.answer === "busy");
     assert.deepEqual(

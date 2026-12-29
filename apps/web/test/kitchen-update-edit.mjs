@@ -30,7 +30,9 @@ test("F81-02 another tab cannot activate a waiting worker over a dirty editor", 
     await (await navigator.serviceWorker.ready).update();
   });
   await untilTrue(() => waiting(q));
-  await q.getByText(/Guarda tus cambios y cierra todas las ventanas/).waitFor();
+  await q
+    .getByText(/Esperando una actualización compatible|Hay una nueva versión/)
+    .waitFor();
   assert.equal(await input.inputValue(), "Sin guardar");
   assert.equal(
     await p.evaluate(

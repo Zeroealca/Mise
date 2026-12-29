@@ -1,5 +1,5 @@
 /// <reference types="vite-plugin-pwa/client" />
-import { prepareShell, updateNotice } from "./updates";
+import { prepareShell, applyUpdate, checking } from "./updates";
 import { deadline, scope, storageMessage, type LocalStore } from "@mise/sync";
 import {
   AuthorizationLifetime,
@@ -47,7 +47,7 @@ const messages: Record<string, string> = {
   forbidden: "Acceso prohibido. Revisa los permisos del espacio.",
   missing: "El espacio no está disponible o ya no tienes acceso.",
   upgrade:
-    "Actualiza Mise para seguir sincronizando. Guarda tus ediciones, cierra todas las pestañas de Mise y vuelve a abrirla. Se conservaron los cambios.",
+    "Actualiza Mise para seguir sincronizando. Guarda tus ediciones y pulsa «Actualizar Mise». Se conservaron los cambios.",
   offline: "Sin conexión. El primer acceso requiere conexión.",
   expired:
     "Tu sesión venció. Vuelve a iniciar sesión para acceder a tus datos.",
@@ -57,6 +57,7 @@ function Account() {
   const [lifetime, setLifetime] = useState<AbortSignal | null>(null);
   const [outcome, setOutcome] = useState<{
     context: string;
+    membership?: string;
     message: string;
   }>();
   const [message, setMessage] = useState("");
@@ -143,6 +144,13 @@ function Account() {
           return;
         }
         if (result.kind === "active") {
+          setOutcome((old) =>
+            old?.context === result.context &&
+            (!old.membership ||
+              old.membership === result.workspace.membershipId)
+              ? { ...old, membership: result.workspace.membershipId }
+              : undefined,
+          );
           setLifetime(signal);
           setMessage("");
         }
@@ -397,7 +405,7 @@ function LoadingAccess() {
   return (
     <p role="status">
       {slow
-        ? "El servidor puede estar iniciándose. Espera hasta dos minutos. Si sigue esperando, guarda tus ediciones y cierra las otras pestañas de Mise."
+        ? "El servidor puede estar iniciándose. Espera hasta dos minutos. Si la espera continúa, comprueba tu conexión."
         : "Comprobando sesión…"}
     </p>
   );
@@ -405,15 +413,12 @@ function LoadingAccess() {
 
 function Welcome() {
   const [ready, setReady] = useState(false);
-  const [waiting, setWaiting] = useState(false);
+  const [waiting, setWaiting] = useState("");
   useEffect(() => {
-    void prepareShell(
-      () => {
-        setWaiting(false);
-        setReady(true);
-      },
-      () => setWaiting(true),
-    );
+    void prepareShell(() => {
+      setWaiting("");
+      setReady(true);
+    }, setWaiting);
   }, []);
   return (
     <main className="grid min-h-dvh content-center justify-items-center  p-6 text-center ">
@@ -432,7 +437,17 @@ function Welcome() {
       <h1 className="font-serif text-6xl tracking-tight">Mise</h1>
       <p className="mt-3 text-lg">Todo en su lugar</p>
       <div className="mt-7 w-full max-w-sm rounded-3xl p-6 text-left entry wrap-anywhere">
-        {waiting && <p role="status">{updateNotice}</p>}
+        {waiting && (
+          <aside className="update-bar">
+            <span role="status">{waiting}</span>
+            <button
+              disabled={waiting === checking}
+              onClick={() => void applyUpdate(setWaiting)}
+            >
+              Actualizar Mise
+            </button>
+          </aside>
+        )}
         {ready ? <Account /> : !waiting && <LoadingAccess />}
       </div>
     </main>

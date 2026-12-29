@@ -534,7 +534,9 @@ test("F8.1D mixed bundles, original grant rotation and interrupted discovery", a
     if (r.url().includes("/api/")) accesses.push(r.url());
   });
   await q.goto(url);
-  await q.getByText(/Guarda tus cambios y cierra/).waitFor();
+  await q
+    .getByText(/Esperando una actualización compatible|Hay una nueva versión/)
+    .waitFor();
   assert.equal(await q.locator(".shell").count(), 0);
   assert.deepEqual(accesses, []);
   await untilTrue(() => waiting(p));
