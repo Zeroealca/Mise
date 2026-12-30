@@ -146,8 +146,14 @@ test(
     await click(p, "Recetas");
     await click(p, "Ingredientes");
     await p.getByText("Fusionar ingredientes", { exact: true }).click();
-    for (const name of ["Sal", "Sal fina", "Sal de mesa"])
-      await p.getByLabel(name, { exact: true }).check();
+    await p.locator(".multi-picker summary").click();
+    for (const name of ["Sal", "Sal fina", "Sal de mesa"]) {
+      await p.getByLabel("Buscar ingredientes", { exact: true }).fill(name);
+      await p
+        .locator(".multi-picker")
+        .getByRole("button", { name, exact: true })
+        .click();
+    }
     await p
       .getByLabel("Conservar", { exact: true })
       .selectOption({ label: "Sal" });

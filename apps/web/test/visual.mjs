@@ -179,6 +179,23 @@ try {
   await click("Ingredientes");
   await field("Buscar ingrediente").waitFor();
   await shot("catalogo");
+  if (!before) {
+    const merge = p.getByText("Fusionar ingredientes", { exact: true });
+    await merge.click();
+    await p.locator(".multi-picker summary").click();
+    const search = field("Buscar ingredientes");
+    await search.fill("papa");
+    await click("Papa");
+    await search.fill("arroz");
+    await click("Arroz");
+    await field("Conservar").selectOption({ label: "Papa" });
+    await shot("fusion");
+    await click("Quitar Papa");
+    await search.fill("");
+    await click("Papa");
+    assert.equal(await field("Conservar").inputValue(), "");
+    await merge.click();
+  }
   await click("Planes");
   await click("Nuevo plan");
   await field("Nombre del plan (opcional)").fill("Quincena en familia");
@@ -302,6 +319,34 @@ try {
     await click("Nueva receta");
     p.once("dialog", (d) => d.accept());
     await click("Cancelar");
+    for (const name of ["Puré de papa", "Salsa de zapallo"]) {
+      await click("Nueva receta");
+      await p
+        .getByRole("combobox", { name: "Tipo de receta" })
+        .selectOption("side");
+      await field("Nombre de la receta").fill(name);
+      await field("Almuerzo").check();
+      await click("Guardar receta");
+      await field("Porciones para servir").waitFor();
+      await click("Volver al recetario");
+    }
+    const purée = p.locator(".tile").filter({ hasText: "Puré de papa" });
+    assert.equal(await purée.count(), 0);
+    await field("Mostrar acompañamientos").check();
+    await purée.waitFor();
+    await click("Limpiar filtros");
+    await purée.waitFor({ state: "hidden" });
+    await click("Nueva receta");
+    await p.locator(".multi-picker summary").click();
+    await click("Puré de papa");
+    await field("Buscar acompañamientos").fill("zapallo");
+    await click("Salsa de zapallo");
+    await shot("acompañamientos");
+    await click("Desvincular Puré de papa");
+    assert.equal(
+      await p.locator(".multi-picker .suggestions button").count(),
+      1,
+    );
   }
 } finally {
   await browser.close();

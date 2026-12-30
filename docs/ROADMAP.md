@@ -421,3 +421,8 @@ Tras la migración se verificaron nueve checksums vigentes, estado actualizado y
 - [x] [Corte, respaldo y reversión de V1.0](DEPLOYMENT-PLAN.md#publicación-de-v10). Ensayo d74a7cc → candidato en PostgreSQL 17.12 aislado, solo `20261230000000_recipe_links` pendiente, 19 tablas comparadas, 10 migraciones vigentes y diff vacío. Se reutiliza [CI aprobado de 17a0813](https://github.com/Zeroealca/Mise/actions/runs/52760029079) para la revisión anterior, incluida la auditoría corregida.
 - [ ] Integrar únicamente el SHA revisado con CI verde. Comprobar protección de main y mantener los despliegues automáticos deshabilitados. La integración y la publicación se autorizan por separado.
 - [ ] Aceptación final del propietario, dispositivos físicos, auditoría externa y controles de proveedores descritos en F6.6. Antes de publicar, comprobar el historial real, restaurar la copia de corte y aprobar la ventana. Sin acceso a Neon ni despliegue en este cierre.
+
+### Ajustes locales del recetario tras V1.0
+
+- Selector múltiple con búsqueda para acompañamientos y fusión. El recetario oculta acompañamientos hasta activar «Mostrar acompañamientos». Limpiar filtros restaura esa vista.
+- Verificación local con pnpm lint, typecheck y build. Chrome sin conexión en visual.mjs a 320, 390, 768 y 1440 px, incluida la variante MISE_SHOPPING_SHOTS. links.test.mjs pasó 3/3 con PostgreSQL temporal, incluida la fusión y la lectura desde otro cliente. Pendiente validación en dispositivos físicos.
