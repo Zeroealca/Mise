@@ -60,6 +60,8 @@ export default defineConfig({
         })),
       },
       injectManifest: {
+        // The historical upgrade page must always come from the current release.
+        globIgnores: ["health/**"],
         globPatterns: ["**/*.{html,css,js,woff2,txt,png}"],
         manifestTransforms: [
           async (entries) => ({

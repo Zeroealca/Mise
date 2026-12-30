@@ -141,6 +141,14 @@ test("preview, cancel, append offline and save sections", async (t) => {
   await paste("Pegar pasos", "1. Cocer\n2. Servir", part);
   await modal.getByLabel("Paso 1").fill("Hornear");
   await click("Añadir al borrador", modal);
+  await paste("Pegar ingredientes", "Para la salsa:\n2 tomates", part);
+  await click("Añadir al borrador", modal);
+  await modal.getByText(/parece un encabezado/).waitFor();
+  await click("Cancelar", modal);
+  await paste("Pegar ingredientes", "Masa", part);
+  p.once("dialog", (dialog) => dialog.dismiss());
+  await click("Añadir al borrador", modal);
+  await click("Cancelar", modal);
   await paste("Pegar ingredientes", "Sal al gusto\n200g de harina", part);
   await modal.getByText("Del catálogo").waitFor();
   await click("Añadir al borrador", modal);
@@ -153,4 +161,13 @@ test("preview, cancel, append offline and save sections", async (t) => {
   await click("Guardar receta");
   await p.getByText("Pan casero", { exact: true }).first().waitFor();
   await p.getByText("Pendientes: 3", { exact: true }).waitFor();
+  await click("Ingredientes");
+  const catalog = p.locator(".catalog-row strong");
+  await catalog.first().waitFor();
+  assert.deepEqual(await catalog.allTextContents(), ["harina", "Sal"]);
+  await click("Nuevo ingrediente");
+  await p.getByLabel("Nombre del ingrediente").fill("Masa");
+  await click("Guardar ingrediente");
+  await p.getByText("Revisar posible encabezado").waitFor();
+  assert.deepEqual(await catalog.allTextContents(), ["harina", "Masa", "Sal"]);
 });

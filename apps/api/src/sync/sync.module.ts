@@ -37,6 +37,12 @@ import { PrismaModule } from "../database/prisma.module.js";
 import { SyncService } from "./sync.service.js";
 const syncDocs = makeSyncDocs();
 @ApiHeader({
+  name: "X-Mise-Links",
+  required: false,
+  description:
+    "1 para acompañamientos y alias. La conversión usa dos operaciones con el mismo conversionId.",
+})
+@ApiHeader({
   name: "X-Mise-Sections",
   required: false,
   description: "1 para leer recetas y fichas con secciones",
@@ -69,6 +75,7 @@ class SyncController {
     return {
       session: { sessionId: req.sessionId, expiresAt: req.expiresAt },
       membershipId: data.membershipId,
+      supportsLinks: req.headers["x-mise-links"] === "1",
       supportsSections: req.headers["x-mise-sections"] === "1",
     };
   }

@@ -37,11 +37,11 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       const current = await cacheName;
+      await self.clients.claim();
       for (const name of await caches.keys()) {
         if (name.startsWith(prefix) && name !== current)
-          await caches.delete(name);
+          await caches.delete(name).catch(() => false);
       }
-      await self.clients.claim();
     })(),
   );
 });
@@ -91,25 +91,29 @@ async function activateTogether() {
 
 self.addEventListener("message", (event) => {
   if (
-    event.data?.type === "MISE_ACTIVATE" &&
-    event.ports[0] &&
+    (event.data?.type === "MISE_ACTIVATE" ||
+      event.data?.type === "SKIP_WAITING") &&
     event.source &&
     "id" in event.source
   ) {
+    const sender = event.source;
+    const reply = (ok: boolean) => {
+      event.ports[0]?.postMessage(ok ? "activating" : "deferred");
+      if (!ok && event.data.type === "SKIP_WAITING")
+        sender.postMessage({ type: "MISE_UPDATE_BUSY" });
+    };
     event.waitUntil(
       navigator.locks
         .request("mise-update", { ifAvailable: true }, async (lock) => {
           return lock && (await activateTogether());
         })
         .then(
-          (ok) => event.ports[0]?.postMessage(ok ? "activating" : "deferred"),
-          () => event.ports[0]?.postMessage("deferred"),
+          (ok) => reply(!!ok),
+          () => reply(false),
         ),
     );
   }
-  if (event.data?.type === "SKIP_WAITING") {
-    event.source?.postMessage({ type: "MISE_UPDATE_BUSY" });
-  }
+
   if (
     event.data?.type === "MISE_PREPARE_UPGRADE" &&
     event.source &&

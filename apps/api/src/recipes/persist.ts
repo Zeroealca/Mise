@@ -1,5 +1,6 @@
 import {
   recipeSchema,
+  catalogLinks,
   ingredientSchema,
   type WireOperation,
 } from "@mise/validation";
@@ -21,6 +22,51 @@ export async function persist(
     deletedAt: payload ? null : now,
   };
   if (entity === "ingredient") {
+    const live = { workspaceId, deletedAt: null };
+    const aliases = ingredientSchema.nullable().parse(payload)?.aliasIds ?? [];
+    const previous = await tx.ingredient.findUnique({ where });
+    if (
+      previous?.aliasIds.some((a) => !aliases.includes(a)) ||
+      (await tx.ingredient.findFirst({
+        where: {
+          ...live,
+          id: { not: id },
+          aliasIds: { hasSome: [id, ...aliases] },
+        },
+      }))
+    )
+      return "in-use";
+    if (
+      aliases.includes(id) ||
+      (aliases.length &&
+        (await tx.ingredient.count({
+          where: { ...live, id: { in: aliases } },
+        })) !== aliases.length)
+    )
+      return "invalid-data";
+    if (aliases.length) {
+      const rows = await tx.ingredient.findMany({ where: live });
+      if (
+        aliases.some(
+          (a) =>
+            rows.find((r) => r.id === a)?.version !== op.aliasVersions?.[a],
+        )
+      )
+        return "alias-changed";
+      try {
+        catalogLinks([
+          ...rows
+            .filter((r) => r.id !== id)
+            .map((r) => ({
+              id: r.id,
+              data: { ...r, normalizedName: r.normalizedName! },
+            })),
+          { id, data: ingredientSchema.parse(payload) },
+        ]);
+      } catch {
+        return "invalid-data";
+      }
+    }
     if (!payload) {
       if (
         await tx.recipeIngredient.findFirst({
@@ -52,11 +98,35 @@ export async function persist(
     }
   }
   if (entity === "recipe") {
+    const incoming = recipeSchema.nullable().parse(payload);
+    if (
+      incoming &&
+      op.baseVersion &&
+      (await tx.recipe.findUnique({ where, select: { isSide: true } }))
+        ?.isSide !== Boolean(incoming.isSide)
+    )
+      return "invalid-data";
+    const live = { workspaceId, deletedAt: null };
+    if (
+      !incoming?.isSide &&
+      (await tx.recipe.findFirst({ where: { ...live, sideIds: { has: id } } }))
+    )
+      return "in-use";
+    if (
+      incoming?.sideIds &&
+      (incoming.sideIds.includes(id) ||
+        (await tx.recipe.count({
+          where: { ...live, isSide: true, id: { in: incoming.sideIds } },
+        })) !== incoming.sideIds.length)
+    )
+      return "invalid-data";
     if (!payload) {
       await tx.recipe.update({ where, data: meta });
       return;
     }
     const {
+      isSide = false,
+      sideIds = [],
       sections = [],
       ingredients,
       steps,
@@ -73,6 +143,8 @@ export async function persist(
       return "missing-ingredient";
     const data = {
       ...fields,
+      isSide,
+      sideIds,
       pendingReview: pendingReview ?? null,
       calories: calories ?? null,
       ...meta,

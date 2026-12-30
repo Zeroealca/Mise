@@ -123,7 +123,16 @@ export async function preview(db: LocalStore, text: string) {
       .map((r) => String(r.payload?.normalizedName)),
   );
   const renamed: string[] = [];
-  for (const { id, data } of b.ingredients) {
+  const ordered: typeof b.ingredients = [];
+  const remaining = new Map(b.ingredients.map((r) => [r.id, r]));
+  while (remaining.size) {
+    for (const [id, row] of remaining)
+      if (!row.data.aliasIds?.some((a) => remaining.has(a))) {
+        ordered.push(row);
+        remaining.delete(id);
+      }
+  }
+  for (const { id, data } of ordered) {
     let name = data.name,
       n = 1;
     while (used.has(normalizeName(name)))
@@ -131,7 +140,11 @@ export async function preview(db: LocalStore, text: string) {
         Array.from(data.name).slice(0, 50).join("") + " (copia " + n++ + ")";
     if (name !== data.name) renamed.push(name);
     used.add(normalizeName(name));
-    add("ingredient", remap(id), { name, normalizedName: normalizeName(name) });
+    add("ingredient", remap(id), {
+      name,
+      normalizedName: normalizeName(name),
+      ...(data.aliasIds ? { aliasIds: data.aliasIds.map(remap) } : {}),
+    });
   }
   // Historical foreign keys must exist even when their active sources are gone.
   for (const id of b.archivedIngredients) {
@@ -160,7 +173,10 @@ export async function preview(db: LocalStore, text: string) {
   function links(r: Backup["recipes"][number]["data"]) {
     for (const i of r.ingredients) i.ingredientId = remap(i.ingredientId);
   }
-  for (const { id, data } of b.recipes) {
+  for (const { id, data } of b.recipes.sort(
+    (a, b) => Number(!!b.data.isSide) - Number(!!a.data.isSide),
+  )) {
+    if (data.sideIds) data.sideIds = data.sideIds.map(remap);
     links(data);
     add("recipe", remap(id), data);
   }

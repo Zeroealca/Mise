@@ -35,7 +35,27 @@ function visible(active: Active, row: Pick<SyncEvent, "cursor" | "deletedAt">) {
     active.role === "OWNER" || !row.deletedAt || row.cursor > active.minCursor
   );
 }
-type SyncScope = Scope & { supportsSections?: boolean };
+type SyncScope = Scope & {
+  supportsLinks?: boolean;
+  supportsSections?: boolean;
+};
+async function requireLinks(tx: Tx, workspaceId: string, scope: SyncScope) {
+  if (
+    scope.supportsLinks === false &&
+    ((await tx.recipe.findFirst({
+      where: {
+        workspaceId,
+        OR: [{ isSide: true }, { sideIds: { isEmpty: false } }],
+      },
+      select: { id: true },
+    })) ||
+      (await tx.ingredient.findFirst({
+        where: { workspaceId, aliasIds: { isEmpty: false } },
+        select: { id: true },
+      })))
+  )
+    throw new HttpException("Actualiza Mise para usar vínculos", 426);
+}
 function checkSections(
   entity: string,
   value: Payload | null,
@@ -80,6 +100,7 @@ export class SyncService {
       async (tx): Promise<SyncPage> => {
         const active = await resolveActive(tx, userId, false, scope.session);
         requireScope(active, workspaceId, scope.membershipId);
+        await requireLinks(tx, workspaceId, scope);
         const { syncCursor, minCursor } = active;
         if (!page) {
           const rows = await tx.$queryRaw<
@@ -145,6 +166,36 @@ export class SyncService {
   ) {
     const active = await resolveActive(tx, actorId, true, scope.session);
     requireScope(active, workspaceId, scope.membershipId);
+    await requireLinks(tx, workspaceId, scope);
+    if (
+      scope.supportsLinks === false &&
+      operations.some(
+        ({ payload: p }) =>
+          p &&
+          typeof p === "object" &&
+          !Array.isArray(p) &&
+          (p.aliasIds || p.isSide || p.sideIds),
+      )
+    )
+      throw new HttpException("Actualiza Mise", 426);
+    const conversion = operations.some((op) => op.conversionId);
+    if (conversion) {
+      const [side, main] = operations;
+      const payload = operationSchema.safeParse(main).data?.payload;
+      if (
+        !side?.conversionId ||
+        main?.conversionId !== side.conversionId ||
+        operations.length !== 2 ||
+        side.entity !== "recipe" ||
+        main.entity !== "recipe" ||
+        side.type !== "create" ||
+        !operationSchema.safeParse(side).data?.payload?.isSide ||
+        !Array.isArray(payload?.sideIds) ||
+        !payload.sideIds.includes(side.aggregateId)
+      )
+        throw new HttpException("Conversión incompleta", 400);
+      await tx.$executeRaw`SAVEPOINT recipe_conversion`;
+    }
     const results: SyncResult[] = [];
     for (const operation of operations)
       results.push(
@@ -157,6 +208,30 @@ export class SyncService {
           scope.supportsSections,
         ),
       );
+    if (conversion && results.some((r) => r.status !== "applied")) {
+      // Undo domain writes, event cursors and receipts together. Store only
+      // final results so a lost response can safely be replayed.
+      await tx.$executeRaw`ROLLBACK TO SAVEPOINT recipe_conversion`;
+      for (const [i, operation] of operations.entries()) {
+        const result = results[i]!;
+        results[i] = await this.apply(
+          tx,
+          actorId,
+          workspaceId,
+          operation,
+          active,
+          scope.supportsSections,
+          result.status === "applied"
+            ? {
+                status: "rejected",
+                operationId: operation.operationId,
+                record: null,
+                reason: "conversion",
+              }
+            : result,
+        );
+      }
+    }
     return results;
   }
   private async apply(
@@ -166,6 +241,7 @@ export class SyncService {
     op: WireOperation,
     active: Active,
     supportsSections = true,
+    aborted?: SyncResult,
   ): Promise<SyncResult> {
     const { operationId, aggregateId, baseVersion, payload } = op;
     const fingerprint = createHash("sha256")
@@ -210,6 +286,18 @@ export class SyncService {
           supportsSections,
         );
       return saved;
+    }
+    if (aborted) {
+      await tx.syncReceipt.create({
+        data: {
+          workspaceId,
+          operationId,
+          actorId,
+          fingerprint,
+          result: aborted,
+        },
+      });
+      return aborted;
     }
     const adapter = this.registry.get(op.entity);
     const parsed = operationSchema.safeParse(op);

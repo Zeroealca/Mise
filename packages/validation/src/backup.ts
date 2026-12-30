@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { planSchema } from "./plans.js";
-import { recipeSchema, ingredientSchema } from "./recipes.js";
+import { catalogLinks, recipeSchema, ingredientSchema } from "./recipes.js";
 import { shoppingSchema } from "./shopping.js";
 const id = z.uuid().toLowerCase();
 const row = z.strictObject({ id });
@@ -28,6 +28,16 @@ export const backupSchema = z
         r.data.ingredients.some((i) => !ingredients.has(i.ingredientId)),
       )
     )
+      return false;
+    try {
+      catalogLinks(b.ingredients);
+    } catch {
+      return false;
+    }
+    const sides = new Set(
+      b.recipes.filter((r) => r.data.isSide).map((r) => r.id),
+    );
+    if (b.recipes.some((r) => r.data.sideIds?.some((id) => !sides.has(id))))
       return false;
     const plans = new Map(b.plans.map((r) => [r.id, r.data]));
     const missingIngredients = new Set<string>(),

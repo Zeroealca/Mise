@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Actualizar Mise</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font: 1.12rem/1.5 system-ui;
+      }
+      main {
+        margin: 12vh auto;
+        max-width: 32rem;
+        padding: 1rem;
+      }
+      button {
+        font: inherit;
+        padding: 0.65rem 1rem;
+        border-radius: 0.6rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Actualizar Mise</h1>
+      <p>
+        Guarda tus ediciones. En cada pestaña que todavía pide cerrar la
+        aplicación, abre esta misma dirección. No borres los datos del sitio.
+      </p>
+      <button>Actualizar Mise</button>
+      <p role="status"></p>
+    </main>
+    <script type="module">
+      const workers = navigator.serviceWorker;
+      const status = document.querySelector('[role="status"]');
+      const button = document.querySelector("button");
+      let prepared = null;
+      workers.addEventListener("message", async (e) => {
+        const port = e.ports[0];
+        if (
+          !port ||
+          e.data?.type !== "MISE_FREEZE" ||
+          !e.source ||
+          e.source !== (await workers.getRegistration())?.waiting
+        )
+          return;
+        prepared = e.source;
+        port.onmessage = (reply) => {
+          if (reply.data === "deferred") prepared = null;
+        };
+        port.postMessage("ready");
+      });
+      workers.addEventListener("controllerchange", () => {
+        if (prepared && workers.controller === prepared) location.replace("/");
+      });
+      button.onclick = async () => {
+        button.disabled = true;
+        status.textContent = "Comprobando la actualización…";
+        try {
+          const r = await workers.register("/sw.js", {
+            updateViaCache: "none",
+          });
+          if (!r.waiting) await r.update();
+          const pending = r.installing;
+          if (pending)
+            await new Promise((resolve) => {
+              pending.addEventListener("statechange", () => {
+                if (pending.state !== "installing") resolve();
+              });
+              setTimeout(resolve, 20000);
+            });
+          if (!r.waiting) {
+            if (!r.installing && r.active && !pending) location.replace("/");
+            else
+              status.textContent =
+                "Comprueba la conexión y vuelve a intentarlo.";
+            return;
+          }
+          const channel = new MessageChannel();
+          channel.port1.onmessage = (e) => {
+            if (e.data !== "activating")
+              status.textContent =
+                "Hay pestañas anteriores o ediciones sin guardar. Revísalas y vuelve a intentarlo.";
+          };
+          r.waiting.postMessage({ type: "MISE_ACTIVATE" }, [channel.port2]);
+        } catch {
+          status.textContent =
+            "No se pudo descargar la actualización. Reintenta con conexión.";
+        } finally {
+          button.disabled = false;
+        }
+      };
+    </script>
+  </body>
+</html>

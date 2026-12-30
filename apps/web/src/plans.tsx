@@ -14,6 +14,10 @@ import {
   planSchema,
   PlanningError,
   plannableRecipeSchema,
+  recipeSchema,
+  withSides,
+  catalogLinks,
+  ingredientSchema,
   replace,
   rules,
   scale,
@@ -68,12 +72,41 @@ async function read(db: LocalStore) {
         .filter((r) => r.entity === "ingredient" && !issues.has(r.aggregateId))
         .map((r) => [r.aggregateId, String(r.payload?.name)]),
     );
+    // Conflicting local alias graphs cannot be used to generate new plans.
+    let roots: Map<string, string>;
+    try {
+      roots = catalogLinks(
+        rows
+          .filter((r) => r.entity === "ingredient")
+          .map((r) => ({
+            id: r.aggregateId,
+            data: ingredientSchema.parse(r.payload),
+          })),
+      );
+    } catch {
+      roots = new Map();
+      names.clear();
+    }
+    const recipes = new Map(
+      rows
+        .filter((r) => r.entity === "recipe" && !issues.has(r.aggregateId))
+        .map((r) => [r.aggregateId, recipeSchema.parse(r.payload)]),
+    );
     const pool: Snapshot[] = [];
     const plans = [];
     for (const row of rows) {
       const id = row.aggregateId;
       if (row.entity === "recipe" && !issues.has(id)) {
-        const value = plannableRecipeSchema.safeParse(row.payload);
+        const source = recipes.get(id)!;
+        if (source.isSide) continue;
+        const resolved = withSides(source, recipes);
+        const value = plannableRecipeSchema.safeParse({
+          ...resolved,
+          ingredients: resolved.ingredients.map((i) => ({
+            ...i,
+            ingredientId: roots.get(i.ingredientId) ?? i.ingredientId,
+          })),
+        });
         if (
           value.success &&
           value.data.ingredients.every((i) => names.has(i.ingredientId))

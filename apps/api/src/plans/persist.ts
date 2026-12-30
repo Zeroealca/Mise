@@ -71,8 +71,9 @@ export async function persistPlan(
     ),
   ];
   if (
-    (await tx.recipe.count({ where: { workspaceId, id: { in: recipes } } })) !==
-      recipes.length ||
+    (await tx.recipe.count({
+      where: { workspaceId, isSide: false, id: { in: recipes } },
+    })) !== recipes.length ||
     (await tx.ingredient.count({
       where: { workspaceId, id: { in: ingredients } },
     })) !== ingredients.length

@@ -415,6 +415,23 @@ function Welcome() {
   const [ready, setReady] = useState(false);
   const [waiting, setWaiting] = useState("");
   useEffect(() => {
+    if (!waiting) return;
+    const bar = document.querySelector(".update-bar");
+    if (!bar) return;
+    const style = document.documentElement.style;
+    const observer = new ResizeObserver(() =>
+      style.setProperty(
+        "--update-height",
+        bar.getBoundingClientRect().height + "px",
+      ),
+    );
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      style.removeProperty("--update-height");
+    };
+  }, [waiting]);
+  useEffect(() => {
     void prepareShell(() => {
       setWaiting("");
       setReady(true);
@@ -456,6 +473,8 @@ function Welcome() {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing root element");
+if (import.meta.env.VITE_MISE_REVISION)
+  root.dataset.revision = import.meta.env.VITE_MISE_REVISION;
 createRoot(root).render(
   <StrictMode>
     <BrowserRouter>

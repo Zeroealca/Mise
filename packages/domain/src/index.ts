@@ -117,3 +117,8 @@ export function displayAmount(value: string, unit: string) {
   return (value + " " + unit).trim();
 }
 export * from "./quick-entry.js";
+export function addAmounts(left: string, right: string) {
+  const a = exact(left),
+    b = exact(right);
+  return reduced(a.n * b.d + b.n * a.d, a.d * b.d);
+}

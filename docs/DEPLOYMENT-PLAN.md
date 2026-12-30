@@ -98,3 +98,13 @@ Procedimiento pendiente de autorización para producción. La entrada rápida y 
 ### F6.4 y F6.5 · Rama de revisión
 
 `feat/f6-4-5` y `main` tienen los despliegues Git desactivados en Vercel. Usar `[skip render]` en la entrega de revisión. No reactivar automatismos hasta validar migraciones y compatibilidad de API, gateway y web. La [activación coordinada](ARCHITECTURE.md#f65--activación-coordinada) sustituye el paso de cierre manual en clientes compatibles. Una ventana antigua o suspendida sin respuesta aplaza la operación. Conservar su trabajo y esperar a que vuelva a estar disponible una versión compatible. No borrar el almacenamiento.
+
+### V1.0 · Recetario vinculado y actualización de PWA
+
+El ROADMAP registra la aplicación de `20261228000000_recipe_sections` en Neon el 28 de diciembre. No repetir ni editar las nueve migraciones anteriores. Al autorizar una publicación, verificar destino, checksums y estado real del entorno. Si el historial difiere, detenerse. Sobre esa base la única nueva migración prevista es `20261230000000_recipe_links`, que añade columnas con valores iniciales vacíos o falsos. No requiere deduplicar ni borrar registros.
+
+1. Respaldar y ensayar restauración. Detener escrituras y confirmar el mismo SHA en artefactos de API, gateway y web. Mantener desactivadas las publicaciones automáticas.
+2. Solo con autorización, aplicar la migración aditiva, comprobar estado y publicar primero la API. Verificar el reenvío de ambas cabeceras de capacidades antes de habilitar el cliente nuevo. No volver a una API que ignore enlaces después de la primera escritura extendida.
+3. Probar el cambio entre dos builds en el mismo origen. «Actualizar Mise» requiere el voto de todas las ventanas. Si hay una edición, guardarla o cancelarla. El cliente nuevo reintenta automáticamente. Si una pestaña está suspendida, reanudarla. No forzar recargas de clientes que no responden.
+4. En instalaciones anteriores a F6.5 que solo muestran el aviso de cerrar ventanas, guardar las ediciones y navegar en cada pestaña antigua a `/health/actualizar.html` del mismo origen. Esta ruta de transición queda fuera del fallback de navegación histórico. Pulsar «Actualizar Mise» con la nueva versión disponible. No reinstalar ni borrar datos del sitio.
+5. Confirmar que cambió el recurso JS, que la sesión y la cola siguen disponibles y que no hay recargas repetidas. Si falla la descarga, conservar caché y datos y corregir los recursos. Verificar sincronización, conflictos, lectura sin conexión y exportación antes de abrir el acceso. Una reversión tras crear vínculos requiere una versión compatible que conserve las columnas y eventos.

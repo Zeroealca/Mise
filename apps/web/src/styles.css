@@ -453,7 +453,9 @@ dialog::backdrop {
 }
 @media (width < 64rem) {
   .shell {
-    max-height: calc(100dvh - var(--nav-height, var(--dock)));
+    max-height: calc(
+      100dvh - var(--nav-height, var(--dock)) - var(--update-height, 0px)
+    );
     overflow: auto;
     scroll-padding-block: 3.5rem 1rem;
   }
@@ -1334,4 +1336,7 @@ dialog:has(.profile-grid) {
 }
 .basket-status progress::-moz-progress-bar {
   background: var(--primary);
+}
+.entry:has(.shell) > .update-bar {
+  margin-block: 0;
 }

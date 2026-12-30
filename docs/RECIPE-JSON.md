@@ -42,3 +42,17 @@ Copia el ejemplo y el siguiente texto junto con tu receta. Mise procesa el resul
 > ingredients y steps de la raíz corresponden a General. sections es una lista opcional de objetos con name, ingredients y steps, sin anidación adicional. Omite las listas vacías si quieres. Conserva el orden y escribe cada paso como texto sin numerar de hasta 2000 caracteres.
 >
 > Cada ingrediente lleva name, quantity, unit y opcionalmente note de hasta 300 caracteres. Usa quantity como texto positivo entero, decimal o fracción simple, por ejemplo "3/2". Usa g, kg, ml, l, unit (unidad), tsp (cucharadita), tbsp (cucharada), cup (taza), clove (diente) o pinch (pizca). Solo si dice al gusto usa unit "taste" y quantity null. Para medidas ausentes o dudosas usa unit "pending", quantity null y conserva los detalles en note.
+
+## Encabezados y revisión del catálogo
+
+Guarda el título solo en `sections[].name`. Al pegar texto, crea primero la sección y pega dentro únicamente sus ingredientes. Cada línea sin medida puede interpretarse como ingrediente pendiente. La vista previa bloquea esos nombres terminados en dos puntos y pide confirmación ante títulos coincidentes o con marcas de encabezado. Un título sin marcas y sin sección correspondiente puede pasar inadvertido.
+
+Para revisar datos anteriores, exporta un respaldo JSON y comprueba las operaciones pendientes en cada dispositivo. En Ingredientes abre «Revisar posible encabezado» y consulta «En recetas». La coincidencia es una pista. Un ingrediente legítimo puede llamarse igual que una sección. No hay evidencia de procedencia suficiente para decidir automáticamente.
+
+Si confirmas un error, abre cada receta afectada. Crea el bloque si falta, mueve las líneas y pasos que correspondan y quita únicamente la línea espuria. Guarda y verifica la sincronización antes de considerar la baja individual del registro sin usos. Puedes conservarlo. No modifiques planes históricos ni restaures todo el respaldo para corregir una línea, ya que la importación crea copias.
+
+## Acompañamientos
+
+Añade `"isSide": true` a una receta para importarla como acompañamiento. Una vez guardada, puedes referenciarla en un plato mediante `"sides": ["Arroz al limón"]`. Cada nombre debe identificar un solo acompañamiento guardado en la cocina. Se ignoran mayúsculas y diferencias de espacios. No incluyas los ingredientes, pasos ni las calorías de un acompañamiento por segunda vez en el plato. No se admiten vínculos anidados.
+
+Los nombres de ingredientes fusionados resuelven al principal. En el respaldo de cocina se conservan las identidades originales y al importar se reasignan los UUID de toda la copia, incluidos los vínculos.

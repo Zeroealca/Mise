@@ -1,6 +1,7 @@
 import { Dexie, liveQuery, type Table } from "dexie";
 import {
   ingredientSchema,
+  catalogLinks,
   recipeSchema,
   planSchema,
   shoppingSchema,
@@ -48,12 +49,14 @@ type Draft = {
 // includes waiting successors, rejected heads and their recorded results.
 function sources(op: Operation): string[] {
   if (!op.payload) return [];
-  if (op.entity === "recipe")
-    return (
-      recipeSchema
-        .safeParse(op.payload)
-        .data?.ingredients.map((i) => i.ingredientId) ?? []
-    );
+  if (op.entity === "ingredient")
+    return ingredientSchema.safeParse(op.payload).data?.aliasIds ?? [];
+  if (op.entity === "recipe") {
+    const r = recipeSchema.safeParse(op.payload).data;
+    return r
+      ? [...r.ingredients.map((i) => i.ingredientId), ...(r.sideIds ?? [])]
+      : [];
+  }
   if (op.entity === "plan")
     return (
       planSchema
@@ -296,6 +299,7 @@ export class LocalStore extends Dexie {
     context: EditContext,
     type: Operation["type"],
     payload: Payload | null,
+    conversionId?: string,
   ) {
     const { aggregateId, baseVersion, entity } = context;
     if (
@@ -303,7 +307,20 @@ export class LocalStore extends Dexie {
       context.deleted !== (type === "restore")
     )
       throw new Error("Invalid edit context");
+    const aliases =
+      entity === "ingredient" && this.registry === entities
+        ? ingredientSchema.safeParse(payload).data?.aliasIds
+        : undefined;
+    const aliasVersions: Record<string, number> = {};
+    for (const id of aliases ?? []) {
+      const row = await this.read(id);
+      if (row?.entity !== "ingredient" || !row.payload)
+        throw new Error("missing-ingredient");
+      aliasVersions[id] = row.version;
+    }
     const op = operationSchema.parse({
+      ...(aliases ? { aliasVersions } : {}),
+      ...(conversionId ? { conversionId } : {}),
       operationId: crypto.randomUUID(),
       format: 1,
       entity,
@@ -320,8 +337,47 @@ export class LocalStore extends Dexie {
       .first();
     if (dependency?.state === "incompatible")
       throw new Error("Incompatible chain");
+    if (entity === "recipe" && this.registry === entities) {
+      const value = recipeSchema.nullable().parse(payload);
+      if (
+        !value?.isSide &&
+        (await this.visible()).some(
+          (r) =>
+            r.entity === "recipe" &&
+            recipeSchema.parse(r.payload).sideIds?.includes(aggregateId),
+        )
+      )
+        throw new Error("in-use");
+      for (const id of value?.sideIds ?? []) {
+        const target = await this.read(id);
+        if (
+          id === aggregateId ||
+          target?.entity !== "recipe" ||
+          !recipeSchema.safeParse(target.payload).data?.isSide
+        )
+          throw new Error("missing-side");
+      }
+    }
     if (entity === "ingredient" && this.registry === entities) {
       const rows = await this.visible();
+      const items = rows
+        .filter((r) => r.entity === "ingredient")
+        .map((r) => ({
+          id: r.aggregateId,
+          data: ingredientSchema.parse(r.payload),
+        }));
+      const previous = items.find((r) => r.id === aggregateId)?.data;
+      const next = ingredientSchema.nullable().parse(payload);
+      if (
+        items.some((r) => r.data.aliasIds?.includes(aggregateId)) ||
+        previous?.aliasIds?.some((a) => !next?.aliasIds?.includes(a))
+      )
+        throw new Error("in-use");
+      if (next?.aliasIds)
+        catalogLinks([
+          ...items.filter((r) => r.id !== aggregateId),
+          { id: aggregateId, data: next },
+        ]);
       if (
         payload &&
         rows.some(
@@ -442,6 +498,7 @@ export class LocalStore extends Dexie {
     context: EditContext,
     type: Operation["type"],
     payload: Payload | null,
+    conversionId?: string,
   ) {
     const result = await this.transaction("rw", this.tables, async () => {
       this.assertActive();
@@ -474,7 +531,7 @@ export class LocalStore extends Dexie {
         });
         return null;
       }
-      return this.append(context, type, payload);
+      return this.append(context, type, payload, conversionId);
     });
     if (!result)
       throw new StaleEdit("La edición cambió. Se conservó una copia local.");
@@ -598,6 +655,27 @@ export class LocalStore extends Dexie {
         .between(["pending", 0], ["pending", Infinity])
         .limit(20)
         .toArray()) {
+        // Never split a conversion at a batch boundary. A predecessor can
+        // still be awaiting acknowledgement on the main recipe.
+        if (entry.op.conversionId) {
+          if (batch.length) break;
+          const pair = await this.outbox
+            .filter((e) => e.op.conversionId === entry.op.conversionId)
+            .toArray();
+          if (pair.length === 2 && pair.every((e) => e.state === "pending"))
+            return pair;
+          if (pair.length === 1 && entry.seq)
+            await this.outbox.update(entry.seq, {
+              state: "rejected",
+              result: {
+                operationId: entry.op.operationId,
+                status: "rejected",
+                record: null,
+                reason: "conversion",
+              },
+            });
+          continue;
+        }
         const parsed = operationSchema.safeParse(entry.op);
         const reason = parsed.success
           ? problem(this.registry, parsed.data)

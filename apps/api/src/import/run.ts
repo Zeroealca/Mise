@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import {
   categories,
   normalizeName,
+  catalogLinks,
   operationSchema,
   problem,
   entities,
@@ -67,9 +68,17 @@ export async function runImport(
       });
       const catalog = await tx.ingredient.findMany({
         where,
-        select: { id: true, normalizedName: true, name: true },
+        select: { id: true, normalizedName: true, name: true, aliasIds: true },
       });
-      const ids = new Map(catalog.map((i) => [i.normalizedName, i.id]));
+      const roots = catalogLinks(
+        catalog.map((i) => ({
+          id: i.id,
+          data: { ...i, normalizedName: i.normalizedName! },
+        })),
+      );
+      const ids = new Map(
+        catalog.map((i) => [i.normalizedName, roots.get(i.id)!]),
+      );
       const reused = new Set<string>(),
         created: string[] = [],
         ops: Operation[] = [];

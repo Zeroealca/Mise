@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { validQuantity, normalizeName } from "@mise/domain";
+import { validQuantity, normalizeName, scale } from "@mise/domain";
 export { scale, normalizeName } from "@mise/domain";
 export const categories = {
   BREAKFAST: "Desayuno",
@@ -20,9 +20,14 @@ export const units = {
   pending: "Cantidad pendiente",
   taste: "Al gusto",
 };
+const links = z
+  .array(z.uuid().toLowerCase())
+  .min(1)
+  .refine((ids) => new Set(ids).size === ids.length)
+  .exactOptional();
 const name = z.string().trim().min(1).max(120);
 export const ingredientSchema = z
-  .strictObject({ name, normalizedName: z.string() })
+  .strictObject({ name, aliasIds: links, normalizedName: z.string() })
   .refine((i) => normalizeName(i.name) === i.normalizedName);
 const id = z.uuid().toLowerCase();
 const position = z.int().nonnegative();
@@ -67,14 +72,20 @@ const baseRecipe = z.strictObject({
   ingredients: z.array(line).refine(ordered),
   steps: z.array(step).refine(ordered),
 });
-export type Recipe = z.infer<typeof baseRecipe>;
+const editable = baseRecipe.extend({
+  isSide: z.literal(true).exactOptional(),
+  sideIds: links,
+});
+export type Recipe = z.infer<typeof editable>;
 function validSections(recipe: Recipe) {
   const ids = new Set(recipe.sections?.map((s) => s.id));
   return [...recipe.ingredients, ...recipe.steps].every(
     (row) => !row.sectionId || ids.has(row.sectionId),
   );
 }
-export const recipeSchema = baseRecipe.refine(validSections);
+export const recipeSchema = editable
+  .refine(validSections)
+  .refine((r) => !(r.isSide && r.sideIds));
 
 // Keep global positions for snapshot ingredient names, even after grouping.
 export function recipeGroups(recipe: Recipe) {
@@ -133,10 +144,140 @@ export const importGroup = z.strictObject({
     .default([]),
   steps: z.array(step.shape.instruction).default([]),
 });
-export const importRecipeSchema = importGroup.extend({
-  ...baseRecipe.pick({ name: true, categories: true, portions: true }).shape,
-  calories: baseRecipe.shape.calories.default(null),
-  sections: z.array(importGroup.extend({ name })).default([]),
-});
+export const importRecipeSchema = importGroup
+  .extend({
+    isSide: z.literal(true).exactOptional(),
+    sides: z.array(name).exactOptional(),
+    ...baseRecipe.pick({ name: true, categories: true, portions: true }).shape,
+    calories: baseRecipe.shape.calories.default(null),
+    sections: z.array(importGroup.extend({ name })).default([]),
+  })
+  .refine((r) => !(r.isSide && r.sides?.length));
 export type ImportedRecipe = z.infer<typeof importRecipeSchema>;
 export { parseIngredients, parseSteps } from "@mise/domain";
+
+// References remain stable for historical purchases and snapshots.
+export function catalogLinks(rows: { id: string; data: Ingredient }[]) {
+  const parents = new Map<string, string>();
+  const all = new Map(rows.map((r) => [r.id, r.data.name]));
+  for (const { id, data } of rows)
+    for (const child of data.aliasIds ?? []) {
+      if (!all.has(child) || parents.has(child))
+        throw new Error("invalid-data");
+      parents.set(child, id);
+    }
+  const canonical = new Map<string, string>();
+  for (const id of all.keys()) {
+    let root = id;
+    const seen = new Set<string>();
+    while (parents.has(root)) {
+      if (seen.has(root)) throw new Error("invalid-data");
+      seen.add(root);
+      root = parents.get(root)!;
+    }
+    canonical.set(id, root);
+  }
+  return canonical;
+}
+
+export function withSides(recipe: Recipe, lookup: Map<string, Recipe>): Recipe {
+  const { sideIds, ...main } = recipe;
+  if (!sideIds) return main;
+  const sections = [...(main.sections ?? [])],
+    ingredients = [...main.ingredients],
+    steps = [...main.steps];
+  let calories = main.calories;
+  for (const id of sideIds) {
+    const side = lookup.get(id);
+    if (
+      !side?.isSide ||
+      side.sideIds ||
+      side.pendingReview ||
+      (!side.ingredients.length && !side.steps.length)
+    )
+      return {
+        ...main,
+        pendingReview:
+          "Revisa los acompañamientos incompletos o no disponibles.",
+      };
+    sections.push({ id, name: side.name, position: sections.length });
+    for (const s of side.sections ?? [])
+      sections.push({
+        ...s,
+        name: (side.name + " · " + s.name).slice(0, 120),
+        position: sections.length,
+      });
+    for (const line of side.ingredients)
+      ingredients.push({
+        ...line,
+        sectionId: line.sectionId ?? id,
+        quantity:
+          line.quantity === null
+            ? null
+            : scale(line.quantity, side.portions, main.portions),
+        position: ingredients.length,
+      });
+    for (const step of side.steps)
+      steps.push({
+        ...step,
+        sectionId: step.sectionId ?? id,
+        position: steps.length,
+      });
+    calories =
+      calories === null || side.calories === null
+        ? null
+        : calories + side.calories;
+  }
+  return { ...main, ingredients, steps, sections, calories };
+}
+
+export function extractSide(
+  recipe: Recipe,
+  sectionId: string,
+  sideId: string,
+  calories: number | null,
+) {
+  const section = recipe.sections?.find((s) => s.id === sectionId);
+  if (
+    !section ||
+    recipe.isSide ||
+    (calories !== null &&
+      recipe.calories !== null &&
+      calories > recipe.calories)
+  )
+    throw new RangeError();
+  const split = <T extends { sectionId?: string; position: number }>(
+    rows: T[],
+    side: boolean,
+  ) =>
+    rows
+      .filter((i) => (i.sectionId === sectionId) === side)
+      .map((i, position) => {
+        const item = { ...i, position };
+        if (side) delete item.sectionId;
+        return item;
+      });
+  const side = recipeSchema.parse({
+    name: section.name,
+    isSide: true,
+    portions: recipe.portions,
+    categories: recipe.categories,
+    calories,
+    ingredients: split(recipe.ingredients, true),
+    steps: split(recipe.steps, true),
+  });
+  const main = recipeSchema.parse({
+    ...recipe,
+    sideIds: [...(recipe.sideIds ?? []), sideId],
+    sections: recipe.sections
+      ?.filter((s) => s.id !== sectionId)
+      .map((s, position) => ({ ...s, position })),
+    ingredients: split(recipe.ingredients, false),
+    steps: split(recipe.steps, false),
+    calories:
+      recipe.calories === null || calories === null
+        ? null
+        : recipe.calories - calories,
+  });
+  return { main, side };
+}

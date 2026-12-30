@@ -1,6 +1,8 @@
+import { looksLikeHeading, sectionMatch } from "./section-review";
 import { QuickEntry, type Target } from "./quick-entry";
 import type { ImportedRecipe } from "@mise/validation";
-import { recipeGroups } from "@mise/validation";
+import { catalogOf, Merge } from "./catalog-links";
+import { recipeGroups, withSides, extractSide } from "@mise/validation";
 import { Icon } from "./shell";
 import { useEffect, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
@@ -34,12 +36,18 @@ type Rows = Awaited<ReturnType<LocalStore["visible"]>>;
 function ingredient(name: string) {
   return ingredientSchema.parse({ name, normalizedName: normalizeName(name) });
 }
-async function save(db: LocalStore, ctx: EditContext, value: Payload | null) {
+async function save(
+  db: LocalStore,
+  ctx: EditContext,
+  value: Payload | null,
+  conversionId?: string,
+) {
   if (!allowed(db.account)) throw new Error("expired");
   await db.write(
     ctx,
     value ? (ctx.baseVersion ? "update" : "create") : "delete",
     value,
+    conversionId,
   );
 }
 type Dirty = (value: boolean) => void;
@@ -98,18 +106,18 @@ export default function Cookbook({
     window.scrollTo(0, 0);
     document.querySelector(".shell")?.scrollTo(0, 0);
   }, [catalog, editor, detail]);
-  const names: Catalog = new Map();
-  const recipes = rows.flatMap((row) => {
-    if (row.entity === "ingredient") {
-      const result = ingredientSchema.safeParse(row.payload);
-      if (result.success) names.set(row.aggregateId, result.data.name);
-    }
+  const { names, aliases, roots } = catalogOf(rows);
+  const raw = rows.flatMap((row) => {
     if (row.entity !== "recipe") return [];
     const result = recipeSchema.safeParse(row.payload);
     if (!result.success) return [];
     return [
       {
         ...result.data,
+        ingredients: result.data.ingredients.map((i) => ({
+          ...i,
+          ingredientId: roots.get(i.ingredientId) ?? i.ingredientId,
+        })),
         references: "references" in row ? row.references : undefined,
         id: row.aggregateId,
         time: row.updatedAt ?? "",
@@ -117,6 +125,8 @@ export default function Cookbook({
       },
     ];
   });
+  const lookup = new Map(raw.map((r) => [r.id, r]));
+  const recipes = raw.map((r) => ({ ...r, ...withSides(r, lookup) }));
   const uses = new Map<string, Set<string>>();
   if (catalog)
     for (const r of recipes)
@@ -125,10 +135,18 @@ export default function Cookbook({
         linked.add(r.name);
         uses.set(ingredientId, linked);
       }
+  const sectionNames = catalog
+    ? recipes.flatMap((r) => r.sections?.map((s) => s.name) ?? [])
+    : [];
   const available = new Map([...names].filter(([id]) => !blocked.has(id)));
   const current = recipes.find((r) => r.id === detail);
   const match = (text: string) =>
     normalizeName(text).includes(normalizeName(query));
+  const matchingNames = [...names].filter(
+    ([id, name]) =>
+      match(name) ||
+      [...aliases].some(([alias, root]) => root === id && match(alias)),
+  );
   const results = recipes
     .filter(
       (r) =>
@@ -172,6 +190,16 @@ export default function Cookbook({
         }
       } else {
         notify("");
+        if (snapshot.context.entity === "recipe") {
+          const r = recipeSchema.parse(snapshot.payload);
+          snapshot.payload = {
+            ...r,
+            ingredients: r.ingredients.map((i) => ({
+              ...i,
+              ingredientId: roots.get(i.ingredientId) ?? i.ingredientId,
+            })),
+          };
+        }
         setEditor(snapshot);
       }
     } catch (e) {
@@ -215,7 +243,18 @@ export default function Cookbook({
   };
   if (editor)
     return editor.context.entity === "recipe" ? (
-      <RecipeForm {...{ db, editor, names: available, done, cancel, report }} />
+      <RecipeForm
+        {...{
+          db,
+          editor,
+          names: available,
+          aliases,
+          sides: raw.filter((r) => r.isSide),
+          done,
+          cancel,
+          report,
+        }}
+      />
     ) : (
       <IngredientForm {...{ db, editor, done, cancel, report }} />
     );
@@ -322,7 +361,7 @@ export default function Cookbook({
           <div className="toolbar">
             <small role="status">
               {catalog
-                ? [...names.values()].filter(match).length + " ingredientes"
+                ? matchingNames.length + " ingredientes"
                 : results.length + " de " + recipes.length + " recetas"}
             </small>
             {!catalog && (
@@ -344,19 +383,53 @@ export default function Cookbook({
           <div className="collection">
             {catalog ? (
               <>
+                {writable && available.size >= 2 && (
+                  <Merge
+                    db={db}
+                    names={available}
+                    recipes={raw}
+                    rows={rows}
+                    notify={notify}
+                  />
+                )}
                 {!names.size && (
                   <p>Crea tu primer ingrediente aquí o desde una receta.</p>
                 )}
-                {names.size > 0 && ![...names.values()].some(match) && (
+                {names.size > 0 && !matchingNames.length && (
                   <p>No hay coincidencias.</p>
                 )}
-                {[...names]
-                  .filter(([, name]) => match(name))
+                {matchingNames
                   .sort((a, b) => a[1].localeCompare(b[1], "es"))
                   .map(([id, name]) => (
                     <article className="catalog-row" key={id}>
                       <div>
                         <strong>{name}</strong>
+                        {[...aliases]
+                          .filter(([, root]) => root === id)
+                          .map(([alias]) => (
+                            <small key={alias}> · Alias {alias}</small>
+                          ))}
+                        {(looksLikeHeading(name) ||
+                          sectionMatch(name, sectionNames)) && (
+                          <details>
+                            <summary>Revisar posible encabezado</summary>
+                            <p>
+                              Puede ser un ingrediente legítimo. Conserva el
+                              registro si tienes dudas.
+                            </p>
+                            {uses.has(id) ? (
+                              <p>
+                                Revisa las recetas indicadas y quita solo las
+                                líneas erróneas antes de eliminarlo.
+                              </p>
+                            ) : (
+                              <p>
+                                Sin recetas activas. Verifica el respaldo antes
+                                de eliminarlo.
+                              </p>
+                            )}
+                          </details>
+                        )}
                         {uses.has(id) && (
                           <details>
                             <summary>En recetas</summary>
@@ -401,6 +474,7 @@ export default function Cookbook({
                       {r.categories.map((c) => categories[c]).join(" · ")}
                     </span>
                     <span className="dish-title">{r.name}</span>
+                    {r.isSide && <small>Acompañamiento</small>}
                     <DraftNotice recipe={r} />
                     <span className="block font-normal">
                       {r.portions} {r.portions === 1 ? "porción" : "porciones"}
@@ -575,7 +649,10 @@ function IngredientForm({ db, editor, done, cancel, report }: Props) {
       onSubmit={async (e) => {
         e.preventDefault();
         try {
-          await save(db, editor.context, ingredient(name));
+          await save(db, editor.context, {
+            ...editor.payload,
+            ...ingredient(name),
+          });
           done();
         } catch (e) {
           setError(explain(e));
@@ -644,18 +721,27 @@ function Order({
 }
 function RecipeForm({
   db,
+  aliases,
+  sides,
   editor,
   names,
   report,
   done,
   cancel,
-}: Props & { names: Catalog }) {
+}: Props & {
+  names: Catalog;
+  aliases: Catalog;
+  sides: (Recipe & { id: string })[];
+}) {
+  const [conversion, convert] = useState("");
+  const [kcal, setKcal] = useState("");
   const [target, setTarget] = useState<Target>();
   const [queries, setQueries] = useState<Record<string, string>>({});
   const [removing, setRemoving] = useState("");
   const [error, setError] = useState("");
   const {
     register,
+    setValue,
     control,
     handleSubmit,
     reset,
@@ -675,14 +761,30 @@ function RecipeForm({
           steps: [{ id: crypto.randomUUID(), instruction: "", position: 0 }],
         },
   });
-  const edited = isDirty || Object.values(queries).some(Boolean);
+  const edited =
+    !!conversion || isDirty || Object.values(queries).some(Boolean);
   useDirty(report, edited || !!target);
   const lines = useFieldArray({ control, name: "ingredients", keyName: "key" });
   const steps = useFieldArray({ control, name: "steps", keyName: "key" });
   const sections = useFieldArray({ control, name: "sections", keyName: "key" });
   const titles = watch("sections");
+  const isSide = watch("isSide");
+  const linked = watch("sideIds") ?? [];
+  const matches = (name: string) =>
+    [...aliases].find(([a]) => normalizeName(a) === normalizeName(name))?.[1];
   async function applyImport(data: ImportedRecipe) {
     if (!target) return;
+    const { sides: requested, ...base } = data;
+    const sideIds = (requested ?? []).map((name) => {
+      const options = sides.filter(
+        (s) => normalizeName(s.name) === normalizeName(name),
+      );
+      if (options.length !== 1)
+        throw new Error("Acompañamiento inexistente o ambiguo · " + name);
+      return options[0]!.id;
+    });
+    if (new Set(sideIds).size !== sideIds.length)
+      throw new Error("Acompañamiento repetido.");
     const ids = new Map(
       [...names].map(([id, name]) => [normalizeName(name), id]),
     );
@@ -696,7 +798,7 @@ function RecipeForm({
       const ref = sectionId ? { sectionId } : {};
       for (const { name, ...line } of group.ingredients) {
         const key = normalizeName(name);
-        let ingredientId = ids.get(key);
+        let ingredientId = ids.get(key) ?? matches(name);
         if (!ingredientId) {
           const ctx = db.create("ingredient");
           try {
@@ -731,7 +833,13 @@ function RecipeForm({
     }
     if (target.kind === "json") {
       reset(
-        { ...data, sections: groups, ingredients, steps: instructions },
+        {
+          ...base,
+          ...(sideIds.length ? { sideIds } : {}),
+          sections: groups,
+          ingredients,
+          steps: instructions,
+        },
         { keepDefaultValues: true },
       );
     } else {
@@ -764,6 +872,16 @@ function RecipeForm({
     setError("");
   }
   async function create(search: string, sectionId: string) {
+    if (
+      (looksLikeHeading(search) ||
+        sectionMatch(search, titles?.map((s) => s.name) ?? [])) &&
+      !confirm(
+        "¿Crear «" +
+          search.trim() +
+          "» como ingrediente del catálogo aunque parezca una sección?",
+      )
+    )
+      return;
     const ctx = db.create("ingredient");
     try {
       await save(db, ctx, ingredient(search));
@@ -773,13 +891,14 @@ function RecipeForm({
     }
   }
   const submit = handleSubmit(async (data) => {
-    const { pendingReview, sections: groups, ...fields } = data;
+    const { pendingReview, sections: groups, sideIds, ...fields } = data;
     const order = new Map(groups?.map((g, index) => [g.id, index]));
     const compare = (a: { sectionId?: string }, b: { sectionId?: string }) =>
       (order.get(a.sectionId ?? "") ?? -1) -
       (order.get(b.sectionId ?? "") ?? -1);
     const parsed = recipeSchema.safeParse({
       ...fields,
+      ...(sideIds?.length ? { sideIds } : {}),
       ...(groups?.length
         ? { sections: groups.map((g, position) => ({ ...g, position })) }
         : {}),
@@ -821,7 +940,29 @@ function RecipeForm({
       return;
     }
     try {
-      await save(db, editor.context, parsed.data);
+      if (conversion) {
+        const ctx = db.create("recipe");
+        const value = kcal === "" ? null : Number(kcal);
+        if (
+          value !== null &&
+          parsed.data.calories !== null &&
+          value > parsed.data.calories
+        ) {
+          setError("El acompañamiento supera las calorías del plato.");
+          return;
+        }
+        const { main, side } = extractSide(
+          parsed.data,
+          conversion,
+          ctx.aggregateId,
+          value,
+        );
+        await db.transaction("rw", db.tables, async () => {
+          const conversionId = crypto.randomUUID();
+          await save(db, ctx, side, conversionId);
+          await save(db, editor.context, main, conversionId);
+        });
+      } else await save(db, editor.context, parsed.data);
       done();
     } catch (e) {
       setError(explain(e));
@@ -829,6 +970,7 @@ function RecipeForm({
   });
   function removeSection(index: number, discard: boolean) {
     const id = sections.fields[index]!.id;
+    if (conversion === id) convert("");
     for (const field of ["ingredients", "steps"] as const) {
       const rows = getValues(field);
       const indexes = rows.flatMap((r, i) => (r.sectionId === id ? [i] : []));
@@ -993,6 +1135,14 @@ function RecipeForm({
               />
             </label>
             <div className="suggestions">
+              {matches(search) && names.has(matches(search)!) && (
+                <button
+                  type="button"
+                  onClick={() => add(matches(search)!, sectionId)}
+                >
+                  Añadir {names.get(matches(search)!)} (alias)
+                </button>
+              )}
               {[...names]
                 .filter(([, n]) =>
                   normalizeName(n).includes(normalizeName(search)),
@@ -1009,6 +1159,7 @@ function RecipeForm({
                   </button>
                 ))}
               {search.trim() &&
+                !matches(search) &&
                 ![...names.values()].some(
                   (n) => normalizeName(n) === normalizeName(search),
                 ) && (
@@ -1071,6 +1222,8 @@ function RecipeForm({
     <>
       {target && (
         <QuickEntry
+          aliases={aliases}
+          titles={titles?.map((s) => s.name) ?? []}
           target={target}
           names={names}
           close={() => setTarget(undefined)}
@@ -1099,6 +1252,73 @@ function RecipeForm({
               Importar receta JSON
             </button>
           ))}
+        {!editor.payload && !linked.length && !conversion && (
+          <label>
+            Tipo de receta
+            <select
+              value={isSide ? "side" : "main"}
+              onChange={(e) => {
+                const values = getValues();
+                if (e.target.value === "side") values.isSide = true;
+                else delete values.isSide;
+                reset(values, { keepDefaultValues: true });
+              }}
+            >
+              <option value="main">Plato principal</option>
+              <option value="side">Acompañamiento</option>
+            </select>
+          </label>
+        )}
+        {isSide ? (
+          <small>
+            Acompañamiento · Solo se planifica como parte de un plato.
+          </small>
+        ) : (
+          <fieldset className="book">
+            <legend>Acompañamientos</legend>
+            {linked
+              .filter((id) => !sides.some((s) => s.id === id))
+              .map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="secondary"
+                  onClick={() =>
+                    setValue(
+                      "sideIds",
+                      linked.filter((i) => i !== id),
+                      { shouldDirty: true },
+                    )
+                  }
+                >
+                  Desvincular acompañamiento no disponible · {id.slice(-8)}
+                </button>
+              ))}
+            {sides.map((s) => (
+              <label key={s.id}>
+                <input
+                  type="checkbox"
+                  checked={linked.includes(s.id)}
+                  onChange={(e) =>
+                    setValue(
+                      "sideIds",
+                      e.target.checked
+                        ? [...linked, s.id]
+                        : linked.filter((id) => id !== s.id),
+                      { shouldDirty: true },
+                    )
+                  }
+                />
+                {s.name}
+              </label>
+            ))}
+            <small>
+              Crea un acompañamiento desde Nueva receta o convierte una sección.
+              Las kcal del plato principal deben excluir los acompañamientos
+              vinculados.
+            </small>
+          </fieldset>
+        )}
         <label>
           Nombre de la receta
           <input maxLength={120} {...register("name")} />
@@ -1164,6 +1384,35 @@ function RecipeForm({
               Nombre de la sección{" "}
               <input maxLength={120} {...register(`sections.${index}.name`)} />
             </label>
+            {!isSide && (
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={!!conversion && conversion !== section.id}
+                  checked={conversion === section.id}
+                  onChange={(e) => {
+                    convert(e.target.checked ? section.id : "");
+                    setKcal("");
+                  }}
+                />
+                Convertir en acompañamiento al guardar
+              </label>
+            )}
+            {conversion === section.id && (
+              <label>
+                kcal del acompañamiento por persona (opcional)
+                <input
+                  type="number"
+                  min="0"
+                  value={kcal}
+                  onChange={(e) => setKcal(e.target.value)}
+                />
+                <small>
+                  Se restarán del total. Si se desconocen, las kcal de ambos
+                  quedarán sin determinar.
+                </small>
+              </label>
+            )}
             <Order
               label="sección"
               index={index}

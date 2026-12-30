@@ -1,3 +1,4 @@
+import { looksLikeHeading, sectionMatch } from "./section-review";
 import { useState, useEffect, useRef } from "react";
 import {
   categories,
@@ -21,11 +22,15 @@ const labels = {
   json: "Importar receta JSON",
 };
 export function QuickEntry({
+  titles,
+  aliases,
   target,
   names,
   close,
   apply,
 }: {
+  titles: string[];
+  aliases: Map<string, string>;
   target: Target;
   names: Map<string, string>;
   close: () => void;
@@ -99,9 +104,14 @@ export function QuickEntry({
                 />
               </label>
               <small>
-                {catalog.has(normalizeName(line.name))
-                  ? "Del catálogo"
-                  : "Nuevo en el catálogo"}
+                {[...aliases].some(
+                  ([alias]) =>
+                    normalizeName(alias) === normalizeName(line.name),
+                )
+                  ? "Alias del catálogo"
+                  : catalog.has(normalizeName(line.name))
+                    ? "Del catálogo"
+                    : "Nuevo en el catálogo"}
               </small>
               <div className="grid grid-cols-2 gap-2">
                 <label>
@@ -223,6 +233,29 @@ export function QuickEntry({
                 result.error.issues[0]?.path.join("."),
             );
             return;
+          }
+          const groups = [preview, ...preview.sections];
+          const headings = json ? preview.sections.map((s) => s.name) : titles;
+          for (const line of groups.flatMap((g) => g.ingredients)) {
+            if (line.unit !== "pending") continue;
+            if (/[:：]$/u.test(line.name.trim())) {
+              setError(
+                "«" +
+                  line.name +
+                  "» parece un encabezado. Quita esa línea y usa Agregar sección, o corrige el nombre.",
+              );
+              return;
+            }
+            if (
+              (looksLikeHeading(line.name) ||
+                sectionMatch(line.name, headings)) &&
+              !confirm(
+                "«" +
+                  line.name +
+                  "» parece una sección. ¿Confirmas que es un ingrediente del catálogo?",
+              )
+            )
+              return;
           }
           setBusy(true);
           try {
@@ -356,6 +389,12 @@ export function QuickEntry({
                       }
                     />
                   </label>
+                  {preview.isSide && <p>Tipo · Acompañamiento</p>}
+                  {preview.sides?.length ? (
+                    <p>
+                      Acompañamientos vinculados · {preview.sides.join(", ")}
+                    </p>
+                  ) : null}
                   <h3>General</h3>
                 </>
               )}

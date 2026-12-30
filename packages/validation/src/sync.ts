@@ -22,6 +22,8 @@ export const entities: Registry = new Map<string, Adapter>([
   ["recipe", { schema: recipeSchema, canWrite }],
 ]);
 export const operationSchema = z.strictObject({
+  conversionId: uuid.exactOptional(),
+  aliasVersions: z.record(uuid, version.positive()).exactOptional(),
   operationId: uuid,
   aggregateId: uuid,
   entity,

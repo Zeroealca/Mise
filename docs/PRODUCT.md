@@ -43,3 +43,11 @@ La impresión local A4 ofrece calendario, compras y fichas históricas. El respa
 «+ Agregar sección» crea un bloque plegable con nombre, ingredientes y preparación. Los elementos previos quedan en General. Cada bloque permite ordenar ingredientes y pasos por separado, moverlos a otra sección y cambiar el orden de los bloques. Al quitar una sección se puede mover su contenido a General o confirmar su eliminación. Los pasos se numeran desde uno en cada bloque.
 
 Una sección puede tener solo ingredientes o solo pasos. Se evalúan los requisitos de planificación para la receta completa. Todas las secciones comparten porciones, kcal y categorías. El planificador considera el plato una sola vez para las reglas de repetición y usa todos sus ingredientes para estimar la familia de proteína. Compras consolida las cantidades compatibles entre secciones.
+
+## Acompañamientos y fusión de ingredientes
+
+En Recetas se puede crear un acompañamiento desde «Nueva receta», vincular varios a un plato o convertir una sección al guardar. Cada vínculo sirve una porción del acompañamiento por comensal. El plato usa la versión local vigente. Un acompañamiento no puede vincular otro ni participar solo en un menú. Para eliminarlo hay que desvincularlo de todos los platos activos.
+
+Las kcal del plato principal excluyen sus acompañamientos. Al convertir una sección, indicar sus kcal por persona permite restarlas del total anterior. Si se omiten, se advierte que ambos valores quedarán indeterminados. El total compuesto es desconocido si falta cualquier valor. Los planes guardados conservan sus fichas, incluidas las cantidades y las kcal de entonces.
+
+En Ingredientes, «Fusionar ingredientes» permite elegir dos o más registros, revisar las recetas afectadas, elegir el nombre principal y confirmar. Los demás nombres siguen reservados como alias. Las líneas originales conservan cantidad, unidad y nota. La lista, la copia y el PDF suman medidas compatibles. En planes anteriores se pueden ajustar compras y exclusiones por origen. Los productos manuales se mantienen separados.

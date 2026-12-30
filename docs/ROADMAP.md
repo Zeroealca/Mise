@@ -400,3 +400,17 @@ Tras la migración se verificaron nueve checksums vigentes, estado actualizado y
 - Pasaron 2/2 con `node --test --test-concurrency=1 apps/web/test/{offline,f2-browser}.mjs`. La actualización se aplazó ante una receta sin guardar y una ventana sin protocolo. Con las dos pestañas compatibles disponibles, un toque recargó ambas sin conexión y conservó identidad y pendiente. El consentimiento de una ventana antigua, suspendida o sin respuesta no se presupone.
 - Pasaron `pnpm test` (179/179 sin omisiones), la regresión adicional de F5-04 ejecutada aparte, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, build, `pnpm audit` y `git diff --check`. Chrome generó PDF A4 de 1, 2 y 33 páginas para día, semana y 52 semanas. Se mantienen los avisos de tamaño del bloque principal y empaquetado del worker.
 - Pendientes F6.6, aceptación visual, teclado virtual, lector de pantalla, Android e iOS físicos, suspensión prolongada y proveedores reales. Vercel Git deshabilitado para la rama de revisión y main. Mantener la publicación de API, gateway y web separada de CI.
+
+## Recetario · Encabezados en el catálogo
+
+- Reproducido al pegar «Para la salsa:» como línea sin cantidad. El editor, el contrato JSON, IndexedDB y PostgreSQL separan bloques e ingredientes. No se atribuye a esta vía ningún registro real sin revisar su origen. [Revisión y recuperación manual](RECIPE-JSON.md#encabezados-y-revisión-del-catálogo).
+- Pasaron `pnpm lint`, `pnpm typecheck`, `pnpm --filter @mise/web build` y `node --test --test-concurrency=1 apps/web/test/sections.test.mjs apps/web/test/quick-entry.test.mjs` (7/7, Chrome, PostgreSQL 17.12 temporal). Incluye homónimo legítimo, edición offline y sincronización entre navegadores.
+- No se modificaron datos de producción.
+
+## V1.0 · Acompañamientos, fusión y actualización PWA
+
+- [Contratos y sincronización](ARCHITECTURE.md#referencias-del-recetario), [importación](RECIPE-JSON.md#acompañamientos) y [procedimiento de publicación](DEPLOYMENT-PLAN.md#v10--recetario-vinculado-y-actualización-de-pwa). Migración aditiva `20261230000000_recipe_links` aplicada solo a PostgreSQL 17.12 temporal. No se modificaron migraciones previas.
+- `node --test apps/web/test/links.test.mjs` pasó 3/3 con conversión offline, compra parcial y exclusión, fusión de tres nombres, importación por alias, dos dispositivos, historial, bloqueo de eliminación, 426 y reversión de conversión con reintento idempotente. Respaldo y reasignación de UUID pasaron 2/2 en `backup-limits.test.mjs`.
+- La primera ejecución local de `pnpm test` detectó etiquetas ocultas duplicadas en el catálogo. Se corrigió el montaje del selector y pasaron los recorridos de `recipes.test.mjs` y `stability.test.mjs`. La página de transición se excluyó del precache después de un fallo de instalación con el servidor estático de F2.
+- Chrome 159, `node --test apps/web/test/{build-transition,offline,f2-browser}.mjs` pasó 4/4 entre builds reales con una y dos pestañas, sesión, edición aplazada, guardado offline, una recarga por pestaña y outbox preservada. `legacy-bridge.mjs` verificó la transición en la misma pestaña desde el frontend 9c41084. El aviso antiguo de cierre no incorpora el botón de F6.5.
+- Pasaron instalación congelada offline, formato, lint, tipos, build, auditoría y `git diff --check`. El parche de minimatch 11.0.25 corrige GHSA-p9q2-3w37-w9wr sin añadir dependencias directas. La verificación integral corresponde a CI. Pendientes instalación nativa, dispositivos físicos y publicación autorizada.

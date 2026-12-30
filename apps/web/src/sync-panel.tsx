@@ -91,6 +91,10 @@ export function SyncPanel({
     ...recipeErrors,
     forbidden:
       "No puedes modificar este elemento. Tu edición sigue guardada en este dispositivo.",
+    "alias-changed":
+      "Otro dispositivo cambió un ingrediente. Revisa los nombres antes de confirmar de nuevo.",
+    conversion:
+      "No se aplicó la conversión. Revisa el acompañamiento y el plato antes de reintentar.",
     "missing-source":
       "Sincroniza las recetas e ingredientes pendientes o sustituye los platos afectados.",
     "locked-entry":
@@ -192,9 +196,12 @@ export function SyncPanel({
         .toArray();
       const names = new Map<string, string>();
       const plans = new Map<string, string>();
+      const recipes = new Map<string, string>();
       if (entries.length) {
         const blocked = await db.blockedIngredients();
         for (const row of await db.visible()) {
+          if (row.entity === "recipe")
+            recipes.set(row.aggregateId, String(row.payload?.name));
           if (row.entity === "plan")
             plans.set(row.aggregateId, String(row.payload?.name));
           if (row.entity === "ingredient" && !blocked.has(row.aggregateId))
@@ -204,7 +211,13 @@ export function SyncPanel({
       const display = (value: unknown, refs?: References) => {
         if (!value) return "Eliminado";
         const item = ingredientSchema.safeParse(value);
-        if (item.success) return item.data.name;
+        if (item.success)
+          return [
+            item.data.name,
+            ...(item.data.aliasIds ?? []).map(
+              (id) => "Alias · " + (names.get(id) ?? id),
+            ),
+          ].join("\n");
         const plan = planSchema.safeParse(value);
         if (plan.success) {
           const p = plan.data;
@@ -279,6 +292,10 @@ export function SyncPanel({
         const r = recipe.data;
         return [
           r.name,
+          ...(r.isSide ? ["Acompañamiento"] : []),
+          ...(r.sideIds ?? []).map(
+            (id) => "Acompañamiento · " + (recipes.get(id) ?? id),
+          ),
           ...(r.pendingReview ? [r.pendingReview] : []),
           r.categories.map((c) => categories[c]).join(", "),
           r.portions + " porciones",

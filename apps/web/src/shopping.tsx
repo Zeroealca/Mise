@@ -18,6 +18,7 @@ import {
   productKey,
   consolidate,
   balance,
+  addAmounts,
   scale,
   displayAmount,
   units,
@@ -26,6 +27,7 @@ import {
   type Need,
 } from "@mise/validation";
 import { allowed, AuthorizationLifetime } from "./access";
+import { catalogOf } from "./catalog-links";
 import { explain } from "./recipe-errors";
 
 type Saved = { ack?: unknown; data: Purchase; context: EditContext };
@@ -190,21 +192,29 @@ export default function Shopping({
         : mode === "Día"
           ? day
           : until;
-  const [saved, view] = useState<Saved[]>();
+  const [result, view] = useState<{
+    saved: Saved[];
+    catalog: ReturnType<typeof catalogOf>;
+  }>();
+  const saved = result?.saved;
   const [error, warn] = useState("");
   useEffect(() => {
     const sub = liveQuery(() =>
       db.transaction("r", db.remote, db.drafts, db.meta, async () => {
-        const rows = (await db.visible()).filter(
+        const visible = await db.visible();
+        const rows = visible.filter(
           (r) => r.entity === "shopping" && r.payload?.planId === id,
         );
-        return Promise.all(
-          rows.map(async (r) => ({
-            ack: await db.meta.get("ack:" + r.aggregateId),
-            data: shoppingSchema.parse(r.payload),
-            context: (await db.edit(r.aggregateId)).context,
-          })),
-        );
+        return {
+          catalog: catalogOf(visible),
+          saved: await Promise.all(
+            rows.map(async (r) => ({
+              ack: await db.meta.get("ack:" + r.aggregateId),
+              data: shoppingSchema.parse(r.payload),
+              context: (await db.edit(r.aggregateId)).context,
+            })),
+          ),
+        };
       }),
     ).subscribe({ next: view, error: (e) => warn(explain(e)) });
     return () => sub.unsubscribe();
@@ -311,6 +321,7 @@ export default function Shopping({
         current?.key === key &&
         saved && (
           <Checklist
+            catalog={result.catalog}
             report={report}
             key={key}
             db={db}
@@ -325,6 +336,7 @@ export default function Shopping({
 }
 type Scope = Pick<Purchase, "listId" | "planId" | "start" | "end">;
 function Checklist({
+  catalog,
   report,
   db,
   p,
@@ -335,6 +347,7 @@ function Checklist({
   p: Plan;
   scope: Scope;
   report: Report;
+  catalog: ReturnType<typeof catalogOf>;
   saved: Saved[];
 }) {
   const { start, end } = scope;
@@ -415,7 +428,48 @@ function Checklist({
   const available = new Set(
     items.filter((i) => i.required && !i.inactive).map((i) => rowKey(i.row)),
   );
-  const active = items.filter((i) => !i.inactive),
+  // Group only the display. Every source retains its purchase ID, edits and exclusions.
+  const groups = new Map<string, typeof items>();
+  for (const i of items) {
+    if (i.inactive) continue;
+    const r = i.row.data;
+    const root = r.ingredientId && catalog.roots.get(r.ingredientId);
+    const key = root ? root + ":" + r.unit : rowKey(i.row);
+    const group = groups.get(key) ?? [];
+    group.push(i);
+    groups.set(key, group);
+  }
+  const active = [...groups.values()].map((group) => {
+      const first = group[0]!;
+      const r = first.row.data;
+      if (!r.ingredientId) return first;
+      const root = catalog.roots.get(r.ingredientId);
+      if (!root || (root === r.ingredientId && group.length === 1))
+        return first;
+      const name = catalog.names.get(root)!;
+      const bought =
+        typeof r.bought === "boolean"
+          ? group.every((i) => i.done)
+          : group.reduce(
+              (sum, i) => addAmounts(sum, String(i.row.data.bought)),
+              "0",
+            );
+      const quantity = first.required
+        ? group.reduce((sum, i) => addAmounts(sum, i.required!), "0")
+        : null;
+      const notes = [
+        ...new Set(
+          group.flatMap((i) =>
+            [...i.row.need!.notes, i.row.data.note].filter(Boolean),
+          ),
+        ),
+      ];
+      const row = {
+        data: { ...r, name, bought, note: "" },
+        need: { ...first.row.need!, notes, quantity, names: [name] },
+      };
+      return { row, ...describe(row) };
+    }),
     count = active.filter((i) => i.done).length;
   const title = start + " – " + end + " · " + p.people + " personas";
   const lines = active.map((i) => i.text);
@@ -678,6 +732,19 @@ function Checklist({
           </section>
         );
       })}
+      {active.some((i) => !items.includes(i)) && (
+        <details open>
+          <summary>Totales consolidados</summary>
+          {active
+            .filter((i) => !items.includes(i))
+            .map((i) => (
+              <p key={rowKey(i.row)}>{i.text}</p>
+            ))}
+          <small>
+            Ajusta las compras y exclusiones por ingrediente de origen.
+          </small>
+        </details>
+      )}
       {items
         .filter(
           (i) =>

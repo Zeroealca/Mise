@@ -30,7 +30,11 @@ jobs:
           pnpm db:up
           docker compose exec -T postgres psql -U mise -d mise_test -c 'SELECT 1'
           NODE_ENV=test pnpm db:migrate
+          VITE_MISE_REVISION=previous pnpm --filter @mise/web build
+          export MISE_PREVIOUS_DIST="$RUNNER_TEMP/mise-previous"
+          mv apps/web/dist "$MISE_PREVIOUS_DIST"
           pnpm test
+          MISE_AUTO_RETRY=1 node --test apps/web/test/build-transition.mjs
       - run: pnpm test:offline
       - run: pnpm build
       - run: pnpm audit

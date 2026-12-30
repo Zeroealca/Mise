@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { validQuantity } from "@mise/domain";
 export {
+  addAmounts,
   balance,
   consolidate,
   displayAmount,

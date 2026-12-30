@@ -177,6 +177,7 @@ model Ingredient {
   workspace      Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   id             String             @db.Uuid
   name           String
+  aliasIds String[] @default([]) @db.Uuid
   normalizedName String?
   version        Int
   createdAt      DateTime           @default(now()) @db.Timestamptz(3)
@@ -196,6 +197,8 @@ model Recipe {
   name        String
   portions    Int
   calories    Int?
+  isSide Boolean @default(false)
+  sideIds String[] @default([]) @db.Uuid
   pendingReview String?
   categories  Category[]
   version     Int
