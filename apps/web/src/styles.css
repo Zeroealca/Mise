@@ -960,7 +960,8 @@ header .kitchen-name {
   .composer > * {
     grid-column: 1/-1;
   }
-  .composer > label:first-of-type,
+  .composer > label:has(+ label),
+  .composer > label:has(input[name="name"]),
   .composer > fieldset {
     grid-column: auto;
   }
@@ -1293,20 +1294,25 @@ dialog:has(.profile-grid) {
   }
 }
 @media (max-width: 25rem) {
-  .basket-range {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .basket-range,
+  .basket-status {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .basket-range label:only-child {
-    grid-column: 1/-1;
+  .basket-status label {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
   }
-  .basket-range label:has(input[type="date"]) {
-    grid-column: 1/-1;
+  .basket-status select {
+    flex: 1;
+    margin: 0;
   }
-  .basket-range select {
-    padding-inline: 0.4rem;
+  dialog:has(.profile-grid) {
+    max-height: 92dvh;
+    padding-inline: 0.75rem;
   }
 }
-@media (min-height: 42rem) {
+@media (min-height: 42rem) and (width > 25rem) {
   .basket-status {
     position: sticky;
     top: 0;
@@ -1339,4 +1345,95 @@ dialog:has(.profile-grid) {
 }
 .entry:has(.shell) > .update-bar {
   margin-block: 0;
+}
+
+.collection > details,
+.composer > fieldset:has(.multi-picker) {
+  grid-column: 1 / -1;
+}
+.multi-picker details {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.multi-picker summary {
+  cursor: pointer;
+  padding-block: 0.75rem;
+  color: var(--primary);
+}
+.multi-picker [role="group"] {
+  margin-block: 0.5rem;
+  max-height: min(16rem, 40dvh);
+  overflow: auto;
+  padding: 0.25rem;
+  display: grid;
+  gap: 0.25rem;
+}
+.multi-picker button[aria-pressed] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  gap: 0.5rem;
+  border: 0;
+}
+.multi-picker button[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.multi-picker .suggestions {
+  margin-top: 0.5rem;
+}
+.multi-picker button {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.library .searchbar {
+  align-items: end;
+}
+.library .searchbar > :only-child {
+  grid-column: 1/-1;
+}
+.library .toolbar:has(.chip) {
+  justify-content: flex-start;
+}
+.library .toolbar:has(.chip) small {
+  margin-right: auto;
+}
+.chip input {
+  flex-shrink: 0;
+}
+@media (max-width: 41.99rem) {
+  .library .toolbar:has(.chip) {
+    gap: 0.25rem 0.75rem;
+  }
+  .library .toolbar:has(.chip) small {
+    width: 100%;
+  }
+  .library .toolbar:has(.chip) button {
+    width: 100%;
+  }
+}
+.collection > details > summary {
+  color: var(--primary);
+  padding-block: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.collection > details[open] {
+  padding: 0 1rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-panel);
+}
+.collection > details fieldset {
+  max-width: 44rem;
+  margin-inline: auto;
+}
+.composer > .choices {
+  grid-column: 1/-1;
+}
+.composer > label:has(input[name="name"]):not(label + label) {
+  grid-column: 1/-1;
 }

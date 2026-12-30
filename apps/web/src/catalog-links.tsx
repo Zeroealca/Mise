@@ -1,3 +1,4 @@
+import { MultiPicker } from "./multi-picker";
 import { useState } from "react";
 import { catalogLinks, ingredientSchema, type Recipe } from "@mise/validation";
 import type { LocalStore } from "@mise/sync";
@@ -121,23 +122,16 @@ export function Merge({
           data-editing={ids.length > 0 || undefined}
         >
           <legend>Selecciona dos o más ingredientes</legend>
-          {[...names].map(([id, name]) => (
-            <label key={id}>
-              <input
-                type="checkbox"
-                checked={ids.includes(id)}
-                onChange={(e) => {
-                  select(
-                    e.target.checked
-                      ? [...ids, id]
-                      : ids.filter((i) => i !== id),
-                  );
-                  if (id === target) keep("");
-                }}
-              />
-              {name}
-            </label>
-          ))}
+          <MultiPicker
+            kind="ingredientes"
+            items={[...names].map(([id, name]) => ({ id, name }))}
+            selected={ids}
+            change={(next) => {
+              select(next);
+              if (!next.includes(target)) keep("");
+              warn("");
+            }}
+          />
           {ids.length >= 2 && (
             <label>
               Conservar

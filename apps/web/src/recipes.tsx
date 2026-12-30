@@ -1,3 +1,4 @@
+import { MultiPicker } from "./multi-picker";
 import { looksLikeHeading, sectionMatch } from "./section-review";
 import { QuickEntry, type Target } from "./quick-entry";
 import type { ImportedRecipe } from "@mise/validation";
@@ -80,6 +81,7 @@ export default function Cookbook({
     blocked: Set<string>;
   }>({ rows: [], blocked: new Set() });
   const [notice, notify] = useState("");
+  const [includeSides, setIncludeSides] = useState(false);
   const [draftsOnly, showDrafts] = useState(false);
   const [catalog, setCatalog] = useState(false);
   const [query, setQuery] = useState("");
@@ -147,7 +149,10 @@ export default function Cookbook({
       match(name) ||
       [...aliases].some(([alias, root]) => root === id && match(alias)),
   );
-  const results = recipes
+  const visibleRecipes = includeSides
+    ? recipes
+    : recipes.filter((r) => !r.isSide);
+  const results = visibleRecipes
     .filter(
       (r) =>
         (!draftsOnly || missingRecipeInfo(r).length > 0) &&
@@ -169,6 +174,7 @@ export default function Cookbook({
     setError("");
     notify("");
     showDrafts(false);
+    setIncludeSides(false);
     setQuery("");
     setDetail("");
     setFilter("");
@@ -362,7 +368,7 @@ export default function Cookbook({
             <small role="status">
               {catalog
                 ? matchingNames.length + " ingredientes"
-                : results.length + " de " + recipes.length + " recetas"}
+                : results.length + " de " + visibleRecipes.length + " recetas"}
             </small>
             {!catalog && (
               <label className="chip">
@@ -374,7 +380,17 @@ export default function Cookbook({
                 Solo borradores
               </label>
             )}
-            {(query || filter || draftsOnly) && (
+            {!catalog && (
+              <label className="chip">
+                <input
+                  type="checkbox"
+                  checked={includeSides}
+                  onChange={(e) => setIncludeSides(e.target.checked)}
+                />
+                Mostrar acompañamientos
+              </label>
+            )}
+            {(query || filter || draftsOnly || includeSides) && (
               <button className="secondary" onClick={reset}>
                 Limpiar filtros
               </button>
@@ -455,9 +471,11 @@ export default function Cookbook({
               <>
                 {!results.length && (
                   <p>
-                    {recipes.length
-                      ? "Prueba otro nombre o categoría."
-                      : "Aún no hay recetas. Crea la primera con los ingredientes que tengas a mano."}
+                    {recipes.length && !visibleRecipes.length
+                      ? "Activa «Mostrar acompañamientos» para ver tus recetas guardadas."
+                      : recipes.length
+                        ? "Prueba otro nombre o categoría."
+                        : "Aún no hay recetas. Crea la primera con los ingredientes que tengas a mano."}
                   </p>
                 )}
                 {results.map((r) => (
@@ -1269,56 +1287,6 @@ function RecipeForm({
             </select>
           </label>
         )}
-        {isSide ? (
-          <small>
-            Acompañamiento · Solo se planifica como parte de un plato.
-          </small>
-        ) : (
-          <fieldset className="book">
-            <legend>Acompañamientos</legend>
-            {linked
-              .filter((id) => !sides.some((s) => s.id === id))
-              .map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  className="secondary"
-                  onClick={() =>
-                    setValue(
-                      "sideIds",
-                      linked.filter((i) => i !== id),
-                      { shouldDirty: true },
-                    )
-                  }
-                >
-                  Desvincular acompañamiento no disponible · {id.slice(-8)}
-                </button>
-              ))}
-            {sides.map((s) => (
-              <label key={s.id}>
-                <input
-                  type="checkbox"
-                  checked={linked.includes(s.id)}
-                  onChange={(e) =>
-                    setValue(
-                      "sideIds",
-                      e.target.checked
-                        ? [...linked, s.id]
-                        : linked.filter((id) => id !== s.id),
-                      { shouldDirty: true },
-                    )
-                  }
-                />
-                {s.name}
-              </label>
-            ))}
-            <small>
-              Crea un acompañamiento desde Nueva receta o convierte una sección.
-              Las kcal del plato principal deben excluir los acompañamientos
-              vinculados.
-            </small>
-          </fieldset>
-        )}
         <label>
           Nombre de la receta
           <input maxLength={120} {...register("name")} />
@@ -1364,6 +1332,29 @@ function RecipeForm({
           Sin ingredientes, pasos o cantidades se guarda como borrador y queda
           fuera de los planes. Si falta una medida, elige «Cantidad pendiente».
         </small>
+        {isSide ? (
+          <small>
+            Acompañamiento · Solo se planifica como parte de un plato.
+          </small>
+        ) : (
+          (sides.length > 0 || linked.length > 0) && (
+            <fieldset className="book">
+              <legend>Acompañamientos</legend>
+              <MultiPicker
+                kind="acompañamientos"
+                items={sides}
+                selected={linked}
+                change={(ids) =>
+                  setValue("sideIds", ids, { shouldDirty: true })
+                }
+              />
+              <small>
+                Las kcal del plato principal deben excluir los acompañamientos
+                vinculados.
+              </small>
+            </fieldset>
+          )
+        )}
         {!!editor.payload?.pendingReview && (
           <label>
             Información por revisar
