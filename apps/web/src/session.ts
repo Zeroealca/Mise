@@ -2,9 +2,11 @@ import { sharedProtocol, type Access } from "@mise/validation";
 import { HttpError, parseAccess } from "@mise/sync";
 export class WorkspaceError extends HttpError {
   readonly reason: unknown;
-  constructor(status: number, reason: unknown) {
+  readonly issuing: boolean;
+  constructor(status: number, reason: unknown, issuing = false) {
     super(status);
     this.reason = reason;
+    this.issuing = issuing;
   }
 }
 export { HttpError as ApiError };
@@ -52,8 +54,12 @@ export async function request(
   });
   if (!response.ok) {
     if (context && path.startsWith("/workspaces/")) {
-      const body = await response.json().catch(() => null);
-      throw new WorkspaceError(response.status, body?.reason);
+      const problem = await response.json().catch(() => null);
+      throw new WorkspaceError(
+        response.status,
+        problem?.reason,
+        path === "/workspaces/invites" && !!body,
+      );
     }
     const retry = response.headers.get("Retry-After");
     const delay =

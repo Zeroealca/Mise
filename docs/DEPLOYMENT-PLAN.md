@@ -1,4 +1,6 @@
-# Primer piloto de Mise · Plan pendiente de autorización
+# Mise · Migración y publicación
+
+**Procedimiento vigente** · [Publicación de V1.0](#publicación-de-v10). Las fases F7 que siguen son antecedentes de configuración y ensayos. Para el corte se aplica únicamente el procedimiento de V1.0.
 
 F7.1 prepara archivos locales. Ningún destino está provisionado por esta intervención. El objetivo de 0 USD supone uso personal, cuotas disponibles, gastos adicionales desactivados y aceptación de suspensión. Revisar también [F7.0](F7.0.md). No se promete disponibilidad continua.
 
@@ -18,6 +20,7 @@ F7.1 prepara archivos locales. Ningún destino está provisionado por esta inter
 | MISE_WEB_ORIGIN | No aplica | Solo función, exactamente el mismo valor que BETTER_AUTH_URL |
 | MISE_API_ORIGIN | No aplica | Solo función, origen HTTPS real del servicio *.onrender.com, sin barra final |
 | VERCEL, VERCEL_ENV | Sin definir | Variables de sistema de Vercel. Habilitar exposición al build y función. La función requiere production y el origen canónico |
+| MISE_SHARING_MODE | Solo pruebas locales | Render en `closed` durante V1.0 |
 | TEST_DATABASE_URL, POSTGRES_* | Exclusivos del ensayo Compose aislado | Ausentes |
 
 No usar VITE_* para estos valores. No colocar credenciales en vercel.json, URL de scripts, archivos públicos, pruebas, pantallazos o logs. Asignar las variables de función únicamente al entorno Production. No compartir secretos entre desarrollo y producción. Revalidar el artefacto antes de publicar.
@@ -71,40 +74,108 @@ Con autorización adicional, transferir solo datos aprobados y comparar conteos,
 
 ## F7.6 · Aceptación y seguimiento
 
-Validar con el propietario los recorridos pendientes, medir arranques fríos y cuotas semanales, revisar a partir del 80 % y detener consumos evitables. Documentar incidentes y decidir continuidad. F6.2–F6.5 siguen aplazadas.
-
-## Condición adicional para una futura transición F8
-
-[Transición local de F8.1E](F8.1E.md) tras la [verificación de F8.1D](VERIFY-F8.1D.md). Sigue prohibida la publicación sin verificación independiente y autorización separada. Antes de la primera incorporación externa, avisar de que hay que guardar las ediciones en todas las pestañas, disponer de ambos artefactos verificados y comprobar la entrega del worker autónomo y los recursos de ambas generaciones. Mantener disponibles los recursos anteriores. Servir los bytes exactos del build con MIME correcto y sin sustituir módulos por HTML. Verificar el manifiesto y los estáticos antes de exponer sw.js en su ruta estable, con revalidación. No se requiere un nuevo update-guard.js. Cortar primero el transporte antiguo en todas las instancias, verificar 426 a través del gateway y publicar la PWA 3 en la misma ventana. Cerrar todas las pestañas y abrir con red para terminar la validación. Confirmar explícitamente los pendientes después de revisarlos. Un respaldo JSON no sustituye la cola.
-
-Detener ante aceptación de 2, mezcla de instancias, pérdida de sesión o datos, reenvío sin consentimiento, error de activación o indisponibilidad sostenida. Mantener cerradas las altas. Preferir recuperación hacia delante conservando IndexedDB y recibos. Después de la primera incorporación externa solo se admiten versiones con autorización 3 estricta. Ante duda suspender el tráfico privado y reparar. Nunca degradar el servidor a 2 con cocinas compartidas.
-
-Para una futura publicación autorizada, ensayar primero en un origen de prueba la actualización desde la instalación histórica y el arranque offline anterior tras una descarga incompleta. El cliente histórico puede ofrecer actualizar inmediatamente. Su aceptación deja el worker esperando. No forzar activación ni recarga. Guardar, cerrar todas las ventanas y abrir una sola con conexión. Confirmar el cambio de recursos mediante una navegación real, la revisión sin envíos prematuros, la sincronización y una recarga offline autorizada. Si falla una instalación, restituir los recursos correctos y reintentar. Si ya se activó un worker defectuoso, distribuir una revisión válida con bytes diferentes de sw.js. Conservar los datos y evitar limpiar el perfil.
+Validar con el propietario los recorridos pendientes, medir arranques fríos y cuotas semanales, revisar a partir del 80 % y detener consumos evitables. Documentar incidentes y decidir continuidad. Consultar el estado vigente en ROADMAP.
 
 ## Actualización del recetario con secciones
 
-Procedimiento pendiente de autorización para producción. La entrada rápida y la rotación de proteínas se distribuyen con la aplicación. La única migración de esta entrega es `20261228000000_recipe_sections`.
-
-1. Antes de publicar, confirmar que API, gateway y web se construyen desde la misma revisión y desactivar publicaciones automáticas descoordinadas. Completar los controles locales y preparar los artefactos según F7.3. Sincronizar los dispositivos, resolver conflictos y conservar pendientes locales. Acordar una ventana sin escrituras. Guardar un respaldo JSON y una copia de base de datos con restauración comprobada.
-2. En una sesión administrativa aislada comprobar el destino de DIRECT_URL, sin imprimir credenciales. Dejar TEST_DATABASE_URL ausente. Ejecutar `pnpm --filter @mise/api exec prisma migrate status`. Continuar únicamente si las ocho migraciones previas están aplicadas sin divergencias y solo falta la de secciones. Registrar conteos de recetas, ingredientes de receta, pasos y fichas de plan. Considerar el bloqueo de tablas durante la creación de claves foráneas.
-3. Ejecutar una vez `pnpm db:migrate`. Repetir el estado y ejecutar `pnpm --filter @mise/api exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`. Exigir salida 0, nueve migraciones aplicadas, mismos conteos, tabla recipe_sections vacía y sectionId nulo en las líneas previas. Detener la publicación ante cualquier discrepancia.
-4. Publicar primero la API en Render y retirar instancias anteriores. Verificar health y sincronización autenticada de una receta antigua. Publicar después gateway y web en Vercel. Verificar que el gateway reenvía X-Mise-Sections con valor 1 en bootstrap, pull y push del protocolo 3. Guardar y cerrar todas las ventanas de la PWA antes de reabrirla con conexión. Ante HTTP 426 actualizar el cliente conservando IndexedDB y la cola local.
-5. Con una cuenta autorizada de prueba, importar sin red una receta con secciones, guardar, reconectar, editar desde otro navegador y comprobar el retorno. Verificar una ficha histórica sin secciones, compras escaladas, PDF y respaldo. Comprobar el rechazo 426 de una lectura antigua con secciones. Reabrir escrituras al completar estas comprobaciones.
-
-**Contingencia.** Si falla la migración, mantener las escrituras suspendidas y revisar el estado de Prisma antes de intervenir. Si ya se aplicó, conservar el esquema aditivo. Antes de cualquier escritura con secciones puede recuperarse la versión previa coordinada tras comprobar que no hay eventos, recibos, fichas ni colas locales con secciones. Si existen o hay dudas, mantener la API compatible y su protección 426, suspender escrituras y corregir hacia adelante. Evitar volver a clientes que descarten campos, borrar almacenamiento, ejecutar reset o restaurar una copia sobre datos posteriores.
-
-**Control de la rama de entrega.** La regla `git.deploymentEnabled` de [vercel.json](../vercel.json) deshabilita los despliegues automáticos de `feat/protein-variety` y `main` según la [configuración Git de Vercel](https://vercel.com/docs/project-configuration/git-configuration). CI se ejecuta en GitHub Actions. Tras la migración verificada en Neon, el commit de integración incluye `[skip render]` solo para ese push. Publicar manualmente ese SHA en Render y, tras verificar la API, en Vercel. Para reactivar publicaciones Git de Vercel en main, retirar la entrada de main en una entrega posterior coordinada. Si un dispositivo conserva cambios pendientes al recibir 426, guardar la edición, cerrar las ventanas y actualizar en el mismo origen y perfil. Verificar la cola y resolver conflictos antes de retirar el perfil anterior.
+El [registro del 28 de diciembre](ROADMAP.md#neon--migración-de-secciones-aplicada) confirma nueve migraciones vigentes en aquel momento. Secciones ya se aplicó. El intento revertido de active_kitchen tiene una aplicación correcta posterior. No ejecutar los procedimientos históricos de seis a ocho ni de ocho a nueve. Confirmar el estado real durante el corte.
 
 ### F6.4 y F6.5 · Rama de revisión
 
-`feat/f6-4-5` y `main` tienen los despliegues Git desactivados en Vercel. Usar `[skip render]` en la entrega de revisión. No reactivar automatismos hasta validar migraciones y compatibilidad de API, gateway y web. La [activación coordinada](ARCHITECTURE.md#f65--activación-coordinada) sustituye el paso de cierre manual en clientes compatibles. Una ventana antigua o suspendida sin respuesta aplaza la operación. Conservar su trabajo y esperar a que vuelva a estar disponible una versión compatible. No borrar el almacenamiento.
+La rama `feat/f6-4-5` y `main` tienen despliegues Git desactivados en vercel.json. Conservar esas reglas y Render sin publicación automática. Usar `[skip render]` en el mensaje de integración. No abrir el modo compartido.
 
 ### V1.0 · Recetario vinculado y actualización de PWA
 
-El ROADMAP registra la aplicación de `20261228000000_recipe_sections` en Neon el 28 de diciembre. No repetir ni editar las nueve migraciones anteriores. Al autorizar una publicación, verificar destino, checksums y estado real del entorno. Si el historial difiere, detenerse. Sobre esa base la única nueva migración prevista es `20261230000000_recipe_links`, que añade columnas con valores iniciales vacíos o falsos. No requiere deduplicar ni borrar registros.
+La única migración esperada es `20261230000000_recipe_links`. Añade `recipes.isSide`, `recipes.sideIds` e `ingredients.aliasIds`. No transforma registros históricos. Las comprobaciones locales y límites figuran en [F6.6](F6.6.md).
 
-1. Respaldar y ensayar restauración. Detener escrituras y confirmar el mismo SHA en artefactos de API, gateway y web. Mantener desactivadas las publicaciones automáticas.
-2. Solo con autorización, aplicar la migración aditiva, comprobar estado y publicar primero la API. Verificar el reenvío de ambas cabeceras de capacidades antes de habilitar el cliente nuevo. No volver a una API que ignore enlaces después de la primera escritura extendida.
-3. Probar el cambio entre dos builds en el mismo origen. «Actualizar Mise» requiere el voto de todas las ventanas. Si hay una edición, guardarla o cancelarla. El cliente nuevo reintenta automáticamente. Si una pestaña está suspendida, reanudarla. No forzar recargas de clientes que no responden.
-4. En instalaciones anteriores a F6.5 que solo muestran el aviso de cerrar ventanas, guardar las ediciones y navegar en cada pestaña antigua a `/health/actualizar.html` del mismo origen. Esta ruta de transición queda fuera del fallback de navegación histórico. Pulsar «Actualizar Mise» con la nueva versión disponible. No reinstalar ni borrar datos del sitio.
-5. Confirmar que cambió el recurso JS, que la sesión y la cola siguen disponibles y que no hay recargas repetidas. Si falla la descarga, conservar caché y datos y corregir los recursos. Verificar sincronización, conflictos, lectura sin conexión y exportación antes de abrir el acceso. Una reversión tras crear vínculos requiere una versión compatible que conserve las columnas y eventos.
+## Publicación de V1.0
+
+### 1. Separar integración de publicación
+
+Sin autorización de publicación, detenerse tras preparar la integración. Comprobar CI verde del SHA exacto, revisión de cambios, reglas de protección de rama y publicación automática desactivada en ambos proveedores. Con autorización de integración y si se permite avance directo, desde un árbol limpio ejecutar lo siguiente en Bash. Sustituir SHA por el valor completo verificado.
+
+```bash
+set -euo pipefail
+: "${SHA:?Falta SHA aprobado}"
+git fetch origin main feat/f6-4-5
+test "$(git rev-parse origin/feat/f6-4-5)" = "$SHA"
+git merge-base --is-ancestor origin/main "$SHA"
+git diff --check origin/main "$SHA"
+git switch main
+git merge --ff-only origin/main
+git merge --ff-only "$SHA"
+test "$(git rev-parse HEAD)" = "$SHA"
+git push origin main
+```
+
+Si se exige PR, integrarla según la protección de main. No forzar ni saltar controles. Si cambia el SHA, revisar el diff frente al candidato y usar el SHA integrado con su propio CI verde en todos los pasos. Conservar el mismo origen HTTPS, callback, secretos, allowlist y perfil del navegador. Antes del corte completar [la aceptación externa](F6.6.md#decisión) y acordar ventana, responsables y contingencia. No activar invitaciones.
+
+### 2. Preparar y detener escrituras
+
+En un checkout limpio del SHA aprobado, Node 24.14.0, pnpm 11.21.0 y herramientas PostgreSQL 17. Verificar las variables de la tabla inicial. Guardar ediciones, sincronizar y resolver conflictos en cada dispositivo. Exportar respaldo JSON por cocina. Mantener IndexedDB, recibos y outbox locales, incluso si hay un dispositivo ausente. El JSON no conserva toda la cola. Bloquear el tráfico privado y drenar solicitudes de todas las instancias antes de hacer la copia. Mantener el bloqueo hasta verificar ambas publicaciones.
+
+Sesión administrativa aislada, sin trazas de shell. Configurar fuera del repositorio `PGSERVICE=mise_prod` y `DIRECT_URL` para la misma rama, base y rol de administración, conexión directa TLS. Verificar host y destino fuera de logs. Configurar `mise_restore` para otra base vacía y aislada. Definir `BACKUP_ROOT` en un volumen cifrado fuera del repositorio. Conservar esta sesión de Bash para los siguientes bloques.
+
+```bash
+set -euo pipefail
+umask 077
+unset TEST_DATABASE_URL NODE_ENV
+: "${DIRECT_URL:?Falta conexión administrativa}" "${BACKUP_ROOT:?Falta volumen cifrado}"
+export PGSERVICE=mise_prod PGTZ=UTC
+test "$(git rev-parse HEAD)" = "$SHA"
+pnpm install --prod=false --frozen-lockfile
+out=$(mktemp -d "$BACKUP_ROOT/mise-v1.XXXXXXXX")
+psql -X -v ON_ERROR_STOP=1 -c 'SELECT current_database(),current_user,version()'
+psql -X -v ON_ERROR_STOP=1 -c 'SELECT migration_name,checksum,finished_at,rolled_back_at FROM _prisma_migrations ORDER BY started_at'
+shasum -a 256 apps/api/prisma/migrations/*/migration.sql
+pnpm --filter @mise/api exec prisma migrate status || echo 'Revisar estado antes de continuar'
+```
+
+**Punto de parada.** Prisma puede devolver 1 por una migración pendiente. Exigir nueve aplicaciones terminadas vigentes con checksums idénticos, cero fallos sin resolver y solo recipe_links pendiente. Si ya hay diez, no reaplicar. Investigar cualquier divergencia o cambio de destino antes de continuar.
+
+### 3. Respaldar y demostrar restauración
+
+```bash
+pg_dump -Fc --no-owner --no-acl -f "$out/mise.dump"
+shasum -a 256 "$out/mise.dump" > "$out/mise.sha256"
+shasum -a 256 -c "$out/mise.sha256"
+PGSERVICE=mise_restore pg_restore -e -1 --no-owner --no-acl -d 'service=mise_restore' "$out/mise.dump"
+snapshot_v1() {
+  PGSERVICE="$1" psql -XqAt -v ON_ERROR_STOP=1 -f docs/v1-integrity.sql
+}
+snapshot_v1 mise_prod > "$out/before"
+snapshot_v1 mise_restore > "$out/restored"
+test "$(wc -l < "$out/before")" -eq 19
+diff -u "$out/before" "$out/restored"
+```
+
+Exigir coincidencia de las 19 tablas, incluidos planes, snapshots, recibos, sesiones y compras. Verificar triggers y permisos en la copia. Mantenerla aislada y protegida. El cálculo de huellas recorre los datos y no debe ejecutarse en un bucle.
+
+### 4. Aplicar la migración una sola vez
+
+```bash
+pnpm db:migrate
+pnpm --filter @mise/api exec prisma migrate status
+pnpm --filter @mise/api exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+snapshot_v1 mise_prod > "$out/after"
+diff -u "$out/before" "$out/after"
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+SELECT count(*) AS vigentes FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;
+SELECT count(*) AS recetas_inesperadas FROM recipes WHERE "isSide" IS DISTINCT FROM false OR "sideIds" IS DISTINCT FROM ARRAY[]::uuid[];
+SELECT count(*) AS ingredientes_inesperados FROM ingredients WHERE "aliasIds" IS DISTINCT FROM ARRAY[]::uuid[];
+SQL
+```
+
+Exigir estado al día, ambos diff vacíos y resultados 10, 0, 0 antes de habilitar escrituras. Las huellas omiten solo las tres columnas nuevas. Si falla cualquier paso, mantener la pausa, inspeccionar bloqueos y registro de Prisma. Sin reset, resolve automático ni reintentos ciegos.
+
+### 5. Publicar y comprobar el mismo SHA
+
+1. Render primero. Seleccionar manualmente el commit revisado. Build raíz `pnpm install --prod=false --frozen-lockfile && pnpm build`, inicio `pnpm --filter @mise/api start`. Revisar `NODE_ENV=production`, `MISE_SHARING_MODE=closed`, conexión pooled y ausencia de DIRECT_URL. Retirar instancias antiguas y comprobar GET /health con 200. Health no verifica la base.
+2. Vercel después. Publicar manualmente el mismo SHA como Production, raíz del repositorio y salida `apps/web/dist`. Confirmar gateway, dominio canónico y secretos originales. Verificar index, manifiesto, módulos con MIME correcto, `/health/actualizar.html` y `/sw.js` revalidable. No purgar los recursos necesarios por clientes abiertos. No exponer respuestas privadas en caché.
+3. Abrir solo al titular para pruebas. Verificar Google autorizado y cuenta denegada, cookies, proxy, GET /api/workspaces/access con protocolo 3, modo closed y 426 ante protocolo 2. Confirmar paso de X-Mise-Context, X-Mise-Sync, X-Mise-Sections, X-Mise-Links y X-Mise-Plan. Un cliente sin soporte de enlaces recibe 426 al existir datos extendidos. No sembrar datos de prueba en producción.
+4. En clientes F6.5 o posteriores, pulsar «Actualizar Mise». Guardar o cancelar ediciones en cada ventana y reanudar pestañas suspendidas. El cliente nuevo reintenta automáticamente. Si el cliente de origen no reintenta, pulsar otra vez tras guardar. Para el frontend anterior a F6.5 que solo pide cerrar ventanas, guardar y abrir `/health/actualizar.html` en cada pestaña del mismo origen y pulsar «Actualizar Mise». En perfiles de protocolo 2 revisar el consentimiento antes del primer envío. Nunca reinstalar ni borrar el perfil para resolver un 426.
+5. Comprobar cambio de bundle una vez por pestaña, identidad y cocina correctas, acceso sin red, cola preservada y sincronización al reconectar. Comparar con el inventario anterior. Validar en entorno aislado conversión, alias, compras parciales y PDF histórico. Abrir tráfico gradualmente y vigilar errores, 429, p95, bytes y cuotas. Registrar SHA, CI, estado de migraciones y resultados sin datos privados.
+
+### 6. Contingencia
+
+Ante discrepancias, mezcla de versiones, fallo de OAuth o pérdida de cola, suspender tráfico privado y preservar evidencias. Mantener el esquema aditivo. Antes de cualquier escritura extendida solo considerar una pareja previa de API y web si se ha descartado también la existencia de cambios offline nuevos. En caso de duda, o tras la primera escritura extendida, corregir hacia delante con soporte de protocolo 3, secciones y enlaces. Publicar un worker corregido con bytes distintos. Una restauración requiere autorización independiente, destino aislado y conciliación de escrituras posteriores. No sobrescribir producción con el dump.

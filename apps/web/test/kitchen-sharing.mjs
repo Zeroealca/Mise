@@ -217,7 +217,28 @@ test(
       { times: 1 },
     );
     await click(a, "Actualizar lista");
-    await a.getByText(/Demasiadas solicitudes/).waitFor();
+    await see(
+      a,
+      "Demasiadas solicitudes. Espera un minuto antes de reintentar.",
+    );
     assert.equal(lists.filter((x) => x === "members").length, 4);
+  },
+);
+
+test(
+  "F6.6 invitation issuance explains the hourly window",
+  options,
+  async (t) => {
+    const { a } = await start(t, 51783);
+    await profile(a);
+    await click(a, "Invitaciones");
+    await click(a, "Nueva invitación");
+    await a.route(
+      "**/workspaces/invites",
+      (r) => r.fulfill({ status: 429, json: { reason: "quota" } }),
+      { times: 1 },
+    );
+    await click(a, "Generar código");
+    await a.getByText(/diez códigos por hora/).waitFor();
   },
 );

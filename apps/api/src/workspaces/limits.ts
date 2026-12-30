@@ -27,8 +27,10 @@ export async function charge(
   ];
   await retryTransaction(db, async (tx) => {
     await tx.$executeRaw`SET LOCAL lock_timeout = '4s'`;
+    // A stable cutoff lets PostgreSQL seek the expiry index. Admission
+    // still samples the live clock after acquiring each bucket lock.
     await tx.$executeRaw`DELETE FROM workspace_limits WHERE key IN
-   (SELECT key FROM workspace_limits WHERE "expiresAt" <= clock_timestamp() ORDER BY key LIMIT 32 FOR UPDATE SKIP LOCKED)`;
+   (SELECT key FROM workspace_limits WHERE "expiresAt" <= statement_timestamp() ORDER BY "expiresAt" LIMIT 32 FOR UPDATE SKIP LOCKED)`;
     for (const [bucket, max] of limits) {
       await tx.$executeRaw`INSERT INTO workspace_limits(key,"expiresAt") VALUES (${bucket},clock_timestamp()+interval '1 minute') ON CONFLICT DO NOTHING`;
       await tx.$queryRaw`SELECT key FROM workspace_limits WHERE key=${bucket} FOR UPDATE`;

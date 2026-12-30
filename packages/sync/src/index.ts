@@ -72,6 +72,7 @@ export class Engine {
     schedule: ShoppingSchedule = new ShoppingSchedule(this.db),
     trigger: Trigger = "direct",
     retryId?: string,
+    onAccess?: () => void,
   ) {
     const periodic = trigger === "poll";
     const retries = new RetryWindow(this.db);
@@ -105,6 +106,7 @@ export class Engine {
       const held =
         this.db.account.workspace.role === "OWNER" &&
         (await this.db.meta.get("review")) !== undefined;
+      onAccess?.();
       const a = parseAccess(await send("/workspaces/access"));
       if (!valid(a)) throw new HttpError(401);
       if (scope(a) !== scope(this.db.account)) throw new AccountChanged();
@@ -226,6 +228,14 @@ export class Engine {
       poll.update(
         !stopped && shopping && this.db.account.workspace.hasOtherMembers,
       );
+    // Only share a resume signal until the access request is dispatched.
+    // A later focus must validate again even if the first response is pending.
+    let resumePending = false;
+    const resume = () => {
+      if (resumePending) return;
+      if (!running && navigator.onLine) resumePending = true;
+      void sync();
+    };
     const trigger = () => {
       void sync();
     };
@@ -256,7 +266,15 @@ export class Engine {
       running = true;
       report("busy");
       try {
-        await this.run(periodic ?? generation.signal, poll, trigger, retryId);
+        await this.run(
+          periodic ?? generation.signal,
+          poll,
+          trigger,
+          retryId,
+          () => {
+            resumePending = false;
+          },
+        );
         pendingEdit = false;
         lastSuccess = Date.now();
         if (!stopped) report("ready");
@@ -339,6 +357,7 @@ export class Engine {
           });
         }
       } finally {
+        resumePending = false;
         running = false;
         update();
         if (again && !stopped) {
@@ -354,11 +373,12 @@ export class Engine {
     };
     const visible = () => {
       update();
-      if (document.visibilityState === "visible") trigger();
+      if (document.visibilityState === "visible") resume();
     };
     if (typeof document !== "undefined")
       document.addEventListener("visibilitychange", visible);
-    const events = ["online", "focus", "pageshow"];
+    window.addEventListener("focus", resume);
+    const events = ["online", "pageshow"];
     for (const name of events) window.addEventListener(name, trigger);
     window.addEventListener("offline", offline);
     let last = 0;
@@ -386,6 +406,7 @@ export class Engine {
       if (typeof document !== "undefined")
         document.removeEventListener("visibilitychange", visible);
       for (const name of events) window.removeEventListener(name, trigger);
+      window.removeEventListener("focus", resume);
       window.removeEventListener("offline", offline);
     }
     return {

@@ -41,6 +41,10 @@ for (const n of [1, 2])
       await c.setOffline(true);
       await click(p, "Actualizar Mise");
       await p.getByText(/Actualización aplazada/).waitFor();
+      await p.evaluate(() =>
+        document.dispatchEvent(new Event("visibilitychange")),
+      );
+      await p.getByText(/Actualización aplazada/).waitFor();
       assert.equal(await field.inputValue(), "Trabajo local");
       if (process.env.MISE_AUTO_RETRY) await click(q, "Guardar receta");
       else

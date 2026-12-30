@@ -56,10 +56,13 @@ function coordinate(notify: (message: string) => void) {
   });
 }
 
-export async function applyUpdate(notify: (message: string) => void) {
+export async function applyUpdate(
+  notify: (message: string) => void,
+  automatic = false,
+) {
   clearTimeout(retry);
   if (reloading) return;
-  notify(checking);
+  if (!automatic) notify(checking);
   try {
     const registration = await navigator.serviceWorker.getRegistration();
     if (!registration) {
@@ -94,7 +97,7 @@ export async function applyUpdate(notify: (message: string) => void) {
       notify(deferred);
       clearTimeout(retry);
       retry = window.setTimeout(() => {
-        if (registration.waiting === worker) void applyUpdate(notify);
+        if (registration.waiting === worker) void applyUpdate(notify, true);
       }, 5000);
     };
     const channel = new MessageChannel();
@@ -162,10 +165,7 @@ export async function prepareShell(
       watch(r, notify);
       let last = Date.now();
       const check = () => {
-        if (r.waiting) {
-          if (!prepared) notify();
-          return;
-        }
+        if (r.waiting) return;
         if (!r.installing && navigator.onLine && Date.now() - last > 60000) {
           last = Date.now();
           void r.update().catch(() => undefined);

@@ -58,7 +58,11 @@ export function describe(error: unknown) {
     if (reason === "has-members")
       return "Tu cocina tiene miembros. Primero deben salir o debes retirar su acceso.";
     if (error.status === 429)
-      return "Demasiadas solicitudes. Espera un minuto. Solo puedes generar diez códigos por hora.";
+      return error instanceof WorkspaceError &&
+        error.issuing &&
+        reason === "quota"
+        ? "Demasiadas solicitudes. Se pueden generar diez códigos por hora. Espera a que se libere un cupo."
+        : "Demasiadas solicitudes. Espera un minuto antes de reintentar.";
     if (error.status === 404)
       return "Ya no está disponible. Actualiza la lista.";
     if (error.status === 400) return "Revisa los datos antes de continuar.";
