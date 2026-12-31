@@ -5,7 +5,13 @@ import type { ImportedRecipe } from "@mise/validation";
 import { catalogOf, Merge } from "./catalog-links";
 import { recipeGroups, withSides, extractSide } from "@mise/validation";
 import { Icon } from "./shell";
-import { useEffect, useState } from "react";
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useEffect,
+  useState,
+} from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import {
   liveQuery,
@@ -24,7 +30,7 @@ import {
   type Recipe,
   type Payload,
 } from "@mise/validation";
-import { allowed } from "./access";
+import { AuthorizationLifetime, allowed } from "./access";
 
 import { explain } from "./recipe-errors";
 type Catalog = Map<string, string>;
@@ -68,6 +74,67 @@ function missingName(
       ? original.name
       : line.ingredientId;
   return name + " (no disponible)";
+}
+function DownloadCookbook({
+  db,
+  cards,
+  names,
+  onError,
+}: {
+  db: LocalStore;
+  cards: (Recipe & { id: string })[];
+  names: Catalog;
+  onError: (error: string) => void;
+}) {
+  const lifetime = useContext(AuthorizationLifetime);
+  const [busy, wait] = useState(false);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const active = () =>
+    mounted.current && !!lifetime && !lifetime.aborted && allowed(db.account);
+  async function download() {
+    if (busy || !active()) return;
+    wait(true);
+    onError("");
+    try {
+      const { cookbookPdf } = await import("./cookbook-pdf");
+      const bytes = await cookbookPdf(cards, names, active);
+      if (!active()) return;
+      const link = document.createElement("a");
+      link.download = "Mise - Mi recetario.pdf";
+      link.href = URL.createObjectURL(
+        new Blob([new Uint8Array(bytes)], { type: "application/pdf" }),
+      );
+      try {
+        link.click();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      }
+    } catch {
+      if (active())
+        onError(
+          "No se pudo generar el PDF del recetario. Vuelve a intentarlo.",
+        );
+    } finally {
+      if (mounted.current) wait(false);
+    }
+  }
+  return (
+    <button
+      className="secondary"
+      aria-busy={busy}
+      data-editing={busy || undefined}
+      disabled={busy}
+      onClick={() => void download()}
+    >
+      {busy ? "Preparando PDF…" : "Descargar recetario PDF"}
+    </button>
+  );
 }
 export default function Cookbook({
   db,
@@ -309,6 +376,14 @@ export default function Cookbook({
             <h2 tabIndex={-1}>
               {catalog ? "Catálogo de ingredientes" : "Mi recetario"}
             </h2>
+            {!catalog && writable && raw.length > 0 && (
+              <DownloadCookbook
+                db={db}
+                cards={raw}
+                names={available}
+                onError={setError}
+              />
+            )}
             {writable && (
               <button
                 onClick={() => {
@@ -479,28 +554,33 @@ export default function Cookbook({
                   </p>
                 )}
                 {results.map((r) => (
-                  <button
-                    className="tile text-left"
-                    key={r.id}
-                    onClick={() => {
-                      notify("");
-                      setDetail(r.id);
-                    }}
-                  >
-                    <span className="eyebrow">
-                      <Icon name={r.isSide ? "bowl" : r.categories[0]!} />
-                      {r.isSide
-                        ? "Acompañamiento"
-                        : r.categories.map((c) => categories[c]).join(" · ")}
-                    </span>
-                    <span className="dish-title">{r.name}</span>
+                  <article className="recipe-tile" key={r.id}>
+                    <button
+                      className="tile text-left"
+                      onClick={() => {
+                        notify("");
+                        setDetail(r.id);
+                      }}
+                    >
+                      <span className="eyebrow">
+                        <Icon name={r.isSide ? "bowl" : r.categories[0]!} />
+                        {r.isSide
+                          ? "Acompañamiento"
+                          : r.categories.map((c) => categories[c]).join(" · ")}
+                      </span>
+                      <span className="dish-title">{r.name}</span>
 
-                    <DraftNotice recipe={r} />
-                    <span className="block font-normal">
-                      {r.portions} {r.portions === 1 ? "porción" : "porciones"}
-                      {r.pending ? " · Pendiente" : ""}
-                    </span>
-                  </button>
+                      <DraftNotice recipe={r} />
+                      <span className="block font-normal">
+                        {r.portions}{" "}
+                        {r.portions === 1 ? "porción" : "porciones"}
+                        {r.pending ? " · Pendiente" : ""}
+                      </span>
+                    </button>
+                    {writable && !r.isSide && (
+                      <QuickCategories db={db} recipe={r} onSaved={notify} />
+                    )}
+                  </article>
                 ))}
               </>
             )}
@@ -508,6 +588,77 @@ export default function Cookbook({
         </>
       )}
     </section>
+  );
+}
+
+function QuickCategories({
+  db,
+  recipe,
+  onSaved,
+}: {
+  db: LocalStore;
+  recipe: Recipe & { id: string };
+  onSaved: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function toggle(category: keyof typeof categories, checked: boolean) {
+    setBusy(true);
+    setError("");
+    onSaved("");
+    try {
+      const { context, payload } = await db.edit(recipe.id);
+      const current = recipeSchema.safeParse(payload);
+      if (!current.success || current.data.isSide) {
+        setError("La receta cambió. Revisa el recetario.");
+        return;
+      }
+      const selected = current.data.categories;
+      if (selected.includes(category) === checked) return;
+      const next = checked
+        ? [...selected, category]
+        : selected.filter((c) => c !== category);
+      if (!next.length) {
+        setError("Selecciona otra categoría antes de quitar la última.");
+        return;
+      }
+      await save(db, context, { ...current.data, categories: next });
+      onSaved(
+        "Categorías de «" +
+          current.data.name +
+          "» guardadas en este dispositivo.",
+      );
+    } catch (e) {
+      setError(explain(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details className="px-4 text-sm">
+      <summary aria-label={"Cambiar categorías de " + recipe.name}>
+        Cambiar categorías
+      </summary>
+      <fieldset disabled={busy} className="choices flex-wrap pb-3">
+        <legend className="sr-only">Categorías del plato</legend>
+        {(Object.keys(categories) as (keyof typeof categories)[]).map((id) => {
+          const checked = recipe.categories.includes(id);
+          return (
+            <label key={id} className="flex min-h-11 items-center gap-2">
+              <input
+                className="m-0 size-5"
+                type="checkbox"
+                checked={checked}
+                disabled={checked && recipe.categories.length === 1}
+                onChange={(e) => void toggle(id, e.currentTarget.checked)}
+              />
+              {categories[id]}
+            </label>
+          );
+        })}
+      </fieldset>
+      {error && <p role="alert">{error}</p>}
+    </details>
   );
 }
 function SectionLinks() {

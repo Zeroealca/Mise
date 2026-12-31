@@ -701,12 +701,24 @@ header .kitchen-name {
 .book .catalog-row {
   padding: 0.875rem 1rem;
 }
-.tile {
+.recipe-tile {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
   background: var(--surface);
   color: var(--foreground);
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
+}
+.recipe-tile .tile {
+  flex: 1;
+  color: inherit;
+  background: transparent;
+  border-radius: inherit;
+}
+.recipe-tile details {
+  border-top: 1px solid var(--border);
 }
 .tile:enabled:hover,
 .history .dish-title:hover {

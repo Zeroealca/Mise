@@ -459,3 +459,9 @@ Ejecutar tras pnpm build con TEST_DATABASE_URL de una mise_test local desechable
 | Confirmar importación en fake-indexeddb | 60 041 ms | 856 ms | Supera el límite |
 
 Son observaciones de laboratorio, una muestra por escenario salvo el push. La restauración mide el commit local tras la vista previa, no la red ni el rendimiento de almacenamiento de un teléfono. Se comprobaron también el acceso a movimientos anteriores y el rechazo explícito de la exportación al superar 5 000 registros. El diario completo sigue en memoria durante la proyección. Los límites JSON de 5 000 registros totales y 10 MB siguen vigentes.
+
+## Recetario posterior al cierre de V1.1
+
+- Cambio de categorías en tarjetas de platos con guardado inmediato en IndexedDB y outbox. Se conserva al menos una categoría. Los acompañamientos quedan fuera del selector.
+- Descarga local del recetario completo con índice y referencias navegables. Se usa pdf-lib bajo demanda para generar un archivo descargable con enlaces internos. La PWA precarga el módulo para uso offline.
+- Verificación local en Chrome y PostgreSQL aislado. Nueve casos de recetario, vínculos y planificación superados tras repetir los dos casos corregidos. A 320 px sin conexión se comprobó añadir, quitar, recargar, filtrar y descargar las cuatro fichas con un acompañamiento compartido. Se revisó visualmente la paginación A4. Build, lint y tipos correctos.

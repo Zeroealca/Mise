@@ -61,3 +61,9 @@ En Compras, «Descontar existencias» se activa por vista y empieza apagado. Las
 En Hoy y Planes, «Marcar como preparada» abre el consumo para las porciones indicadas. Se usa la ficha histórica, incluidos los acompañamientos. Se avisa si falta producto y solo se retira lo disponible. Una preparación pertenece a la entrada del menú. Los cambios y bajas del plan dejan intactos los movimientos. Para rectificar usa «Corregir movimiento» en el historial. La inversión afecta al registro completo y conserva el original. Después puedes confirmar las cantidades correctas. Si una entrada ya se consumió y no se puede invertir completa, registra un ajuste manual por la diferencia.
 
 Cada confirmación queda en el dispositivo y se sincroniza al recuperar conexión. Si otra persona ya registró la misma comida o cambió el saldo, revisa los movimientos rechazados antes de repetir la operación. Importar un respaldo crea copias independientes, incluidos el historial y los mínimos.
+
+## Mi recetario
+
+En la tarjeta de un plato, abre «Cambiar categorías» y marca todas las que correspondan. Cada cambio se guarda en el dispositivo y se sincroniza al recuperar conexión. Para sustituir la única categoría, marca primero la nueva. Si quitas la categoría del filtro activo, la tarjeta desaparece de esa vista. Los acompañamientos se gestionan por separado.
+
+«Descargar recetario PDF» incluye todas las recetas guardadas, incluso los borradores y los acompañamientos ocultos por los filtros. El índice y las opciones de acompañamiento enlazan a sus fichas. Las referencias de página también sirven en papel. El archivo se genera en el dispositivo y queda en tus descargas.
