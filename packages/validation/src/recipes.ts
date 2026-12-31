@@ -56,16 +56,19 @@ const step = z.strictObject({
 const ordered = (rows: { id: string; position: number }[]) =>
   rows.every((r, i) => r.position === i) &&
   new Set(rows.map((r) => r.id)).size === rows.length;
+const mealCategories = z
+  .array(z.enum(["BREAKFAST", "LUNCH", "DINNER"]))
+  .refine((a) => new Set(a).size === a.length);
+function hasCategory(r: { isSide?: true; categories: string[] }) {
+  return r.isSide === true || r.categories.length > 0;
+}
 const baseRecipe = z.strictObject({
   sections: z
     .array(z.strictObject({ id, name, position }))
     .refine(ordered)
     .exactOptional(),
   name,
-  categories: z
-    .array(z.enum(["BREAKFAST", "LUNCH", "DINNER"]))
-    .min(1)
-    .refine((a) => new Set(a).size === a.length),
+  categories: mealCategories.min(1),
   portions: z.int().positive().max(2147483647),
   calories: z.int().nonnegative().max(2147483647).nullable(),
   pendingReview: z.string().trim().min(1).max(2000).exactOptional(),
@@ -73,6 +76,7 @@ const baseRecipe = z.strictObject({
   steps: z.array(step).refine(ordered),
 });
 const editable = baseRecipe.extend({
+  categories: mealCategories,
   isSide: z.literal(true).exactOptional(),
   sideIds: links,
 });
@@ -84,6 +88,7 @@ function validSections(recipe: Recipe) {
   );
 }
 export const recipeSchema = editable
+  .refine(hasCategory, { path: ["categories"] })
   .refine(validSections)
   .refine((r) => !(r.isSide && r.sideIds));
 
@@ -148,10 +153,12 @@ export const importRecipeSchema = importGroup
   .extend({
     isSide: z.literal(true).exactOptional(),
     sides: z.array(name).exactOptional(),
-    ...baseRecipe.pick({ name: true, categories: true, portions: true }).shape,
+    ...baseRecipe.pick({ name: true, portions: true }).shape,
+    categories: mealCategories.default([]),
     calories: baseRecipe.shape.calories.default(null),
     sections: z.array(importGroup.extend({ name })).default([]),
   })
+  .refine(hasCategory, { path: ["categories"] })
   .refine((r) => !(r.isSide && r.sides?.length));
 export type ImportedRecipe = z.infer<typeof importRecipeSchema>;
 export { parseIngredients, parseSteps } from "@mise/domain";
@@ -236,12 +243,14 @@ export function extractSide(
   sectionId: string,
   sideId: string,
   calories: number | null,
+  subtract = true,
 ) {
   const section = recipe.sections?.find((s) => s.id === sectionId);
   if (
     !section ||
     recipe.isSide ||
-    (calories !== null &&
+    (subtract &&
+      calories !== null &&
       recipe.calories !== null &&
       calories > recipe.calories)
   )
@@ -261,7 +270,7 @@ export function extractSide(
     name: section.name,
     isSide: true,
     portions: recipe.portions,
-    categories: recipe.categories,
+    categories: [],
     calories,
     ingredients: split(recipe.ingredients, true),
     steps: split(recipe.steps, true),
@@ -274,8 +283,9 @@ export function extractSide(
       .map((s, position) => ({ ...s, position })),
     ingredients: split(recipe.ingredients, false),
     steps: split(recipe.steps, false),
-    calories:
-      recipe.calories === null || calories === null
+    calories: !subtract
+      ? recipe.calories
+      : recipe.calories === null || calories === null
         ? null
         : recipe.calories - calories,
   });

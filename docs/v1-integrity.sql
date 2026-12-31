@@ -1,5 +1,13 @@
 -- Read-only comparison of pre-V1 columns. Run in UTC on a quiescent database.
 -- Scans all rows. Only per-table counts and aggregate fingerprints leave PostgreSQL.
+-- With -v v11=1 include the three V1.0 columns as well.
+\if :{?v11}
+  \set ingredient_skip '{}'
+  \set recipe_skip '{}'
+\else
+  \set ingredient_skip '{aliasIds}'
+  \set recipe_skip '{sideIds,isSide}'
+\endif
 WITH tables(name) AS (
   VALUES ('User'), ('Session'), ('Account'), ('Verification'), ('workspaces'), ('workspace_members'), ('sync_events'), ('sync_receipts'), ('ingredients'), ('recipes'), ('recipe_ingredients'), ('recipe_steps'), ('meal_plans'), ('plan_snapshots'), ('meal_plan_entries'), ('shopping_items'), ('workspace_invites'), ('workspace_limits'), ('recipe_sections')
 ), fingerprints AS (
@@ -27,10 +35,10 @@ WITH tables(name) AS (
   SELECT 'sync_receipts' AS name, sha256(convert_to((to_jsonb(t))::text, 'UTF8')) AS digest
     FROM public."sync_receipts" AS t
   UNION ALL
-  SELECT 'ingredients' AS name, sha256(convert_to((to_jsonb(t) - 'aliasIds')::text, 'UTF8')) AS digest
+  SELECT 'ingredients' AS name, sha256(convert_to((to_jsonb(t) - :'ingredient_skip'::text[])::text, 'UTF8')) AS digest
     FROM public."ingredients" AS t
   UNION ALL
-  SELECT 'recipes' AS name, sha256(convert_to((to_jsonb(t) - 'sideIds' - 'isSide')::text, 'UTF8')) AS digest
+  SELECT 'recipes' AS name, sha256(convert_to((to_jsonb(t) - :'recipe_skip'::text[])::text, 'UTF8')) AS digest
     FROM public."recipes" AS t
   UNION ALL
   SELECT 'recipe_ingredients' AS name, sha256(convert_to((to_jsonb(t))::text, 'UTF8')) AS digest

@@ -227,11 +227,14 @@ export function commitImport(
   const { db, rows } = batch;
   return db.transaction("rw", db.tables, async () => {
     requireOwner(db);
+    const movements = rows.filter((r) => r.entity === "pantry");
     for (const { entity, id, data, archive } of rows) {
+      if (entity === "pantry") continue;
       if (!authorized() || (await db.read(id))) throw new RangeError();
       await db.write({ ...db.create(entity), aggregateId: id }, "create", data);
       if (archive) await db.write((await db.edit(id)).context, "delete", null);
     }
+    await db.restoreMovements(movements, authorized);
     if (!authorized()) throw new RangeError();
   });
 }

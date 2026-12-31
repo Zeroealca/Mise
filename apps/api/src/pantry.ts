@@ -19,14 +19,7 @@ export function movements(tx: Tx, workspaceId: string, first = false) {
     { entity: string; aggregateId: string; payload: unknown }[]
   >`SELECT 'pantry' AS entity,"aggregateId",payload->'value' AS payload FROM sync_events WHERE "workspaceId"=${workspaceId}::uuid AND payload->>'entity'='pantry' ORDER BY cursor LIMIT ${first ? 1 : null}`;
 }
-// The workspace write lock serializes validation and insertion into sync_events.
-export async function persistPantry(
-  tx: Tx,
-  workspaceId: string,
-  op: WireOperation,
-  owner: boolean,
-) {
-  const m = movementSchema.parse(op.payload);
+async function load(tx: Tx, workspaceId: string) {
   const ingredients = await tx.ingredient.findMany({
     where: { workspaceId, deletedAt: null },
   });
@@ -42,7 +35,23 @@ export async function persistPantry(
     })),
     ...(await movements(tx, workspaceId)),
   ];
-  const state = inventory(rows);
+  return { ingredients, rows, state: inventory(rows) };
+}
+// This cache belongs to one locked transaction. A catalog edit invalidates it.
+export type PantryBatch = { current?: Awaited<ReturnType<typeof load>> };
+// The workspace write lock serializes validation and insertion into sync_events.
+export async function persistPantry(
+  tx: Tx,
+  workspaceId: string,
+  op: WireOperation,
+  owner: boolean,
+  batch: PantryBatch,
+) {
+  const m = movementSchema.parse(op.payload);
+  const { ingredients, rows, state } = (batch.current ??= await load(
+    tx,
+    workspaceId,
+  ));
 
   // Restoring an owner's backup replays historical deltas. The recipe, plan or
   // purchase may have changed or disappeared. Only live local ingredients count.
@@ -98,12 +107,14 @@ export async function persistPantry(
             null) !== m.previousMinimum
         )
           return "minimum-changed";
+    const late = m.order < state.order;
     state.apply(op.aggregateId, m);
-    if (m.order < state.order)
-      inventory([
-        ...rows,
-        { entity: "pantry", aggregateId: op.aggregateId, payload: m },
-      ]);
+    rows.push({ entity: "pantry", aggregateId: op.aggregateId, payload: m });
+    if (late) {
+      // Also check the replay order. Never keep a speculative result on failure.
+      delete batch.current;
+      inventory(rows);
+    }
   } catch (e) {
     return e instanceof Error ? e.message : "invalid-data";
   }

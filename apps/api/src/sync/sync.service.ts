@@ -5,7 +5,7 @@ import {
   type Scope,
   type Active,
 } from "../workspaces/active.js";
-import { persistPantry, movements } from "../pantry.js";
+import { persistPantry, movements, type PantryBatch } from "../pantry.js";
 import { persistShopping } from "../shopping/persist.js";
 import { persistPlan } from "../plans/persist.js";
 import { persist } from "../recipes/persist.js";
@@ -37,11 +37,23 @@ function visible(active: Active, row: Pick<SyncEvent, "cursor" | "deletedAt">) {
   );
 }
 type SyncScope = Scope & {
+  supportsSideGroups?: boolean;
   supportsPantry?: boolean;
   supportsLinks?: boolean;
   supportsSections?: boolean;
 };
 async function requireLinks(tx: Tx, workspaceId: string, scope: SyncScope) {
+  if (
+    scope.supportsSideGroups === false &&
+    (await tx.recipe.findFirst({
+      where: { workspaceId, isSide: true, categories: { isEmpty: true } },
+      select: { id: true },
+    }))
+  )
+    throw new HttpException(
+      "Actualiza Mise para usar acompañamientos sin categorías",
+      426,
+    );
   if (
     scope.supportsPantry === false &&
     (await movements(tx, workspaceId, true)).length
@@ -192,24 +204,31 @@ export class SyncService {
       throw new HttpException("Actualiza Mise", 426);
     const conversion = operations.some((op) => op.conversionId);
     if (conversion) {
-      const [side, main] = operations;
-      const payload = operationSchema.safeParse(main).data?.payload;
+      const main = operations.at(-1)!;
+      const sideIds = operationSchema.safeParse(main).data?.payload?.sideIds;
       if (
-        !side?.conversionId ||
-        main?.conversionId !== side.conversionId ||
-        operations.length !== 2 ||
-        side.entity !== "recipe" ||
+        operations.length < 2 ||
+        !main.conversionId ||
         main.entity !== "recipe" ||
-        side.type !== "create" ||
-        !operationSchema.safeParse(side).data?.payload?.isSide ||
-        !Array.isArray(payload?.sideIds) ||
-        !payload.sideIds.includes(side.aggregateId)
+        !Array.isArray(sideIds) ||
+        operations
+          .slice(0, -1)
+          .some(
+            (side) =>
+              side.conversionId !== main.conversionId ||
+              side.entity !== "recipe" ||
+              side.type !== "create" ||
+              !operationSchema.safeParse(side).data?.payload?.isSide ||
+              !sideIds.includes(side.aggregateId),
+          )
       )
         throw new HttpException("Conversión incompleta", 400);
       await tx.$executeRaw`SAVEPOINT recipe_conversion`;
     }
     const results: SyncResult[] = [];
-    for (const operation of operations)
+    const pantry: PantryBatch = {};
+    for (const operation of operations) {
+      if (operation.entity === "ingredient") delete pantry.current;
       results.push(
         await this.apply(
           tx,
@@ -218,8 +237,11 @@ export class SyncService {
           operation,
           active,
           scope.supportsSections,
+          undefined,
+          pantry,
         ),
       );
+    }
     if (conversion && results.some((r) => r.status !== "applied")) {
       // Undo domain writes, event cursors and receipts together. Store only
       // final results so a lost response can safely be replayed.
@@ -254,6 +276,7 @@ export class SyncService {
     active: Active,
     supportsSections = true,
     aborted?: SyncResult,
+    pantry: PantryBatch = {},
   ): Promise<SyncResult> {
     const { operationId, aggregateId, baseVersion, payload } = op;
     const fingerprint = createHash("sha256")
@@ -360,7 +383,13 @@ export class SyncService {
         const now = new Date();
         const reason =
           op.entity === "pantry"
-            ? await persistPantry(tx, workspaceId, op, active.role === "OWNER")
+            ? await persistPantry(
+                tx,
+                workspaceId,
+                op,
+                active.role === "OWNER",
+                pantry,
+              )
             : await (
                 op.entity === "shopping"
                   ? persistShopping

@@ -110,6 +110,7 @@ export function inventory(rows: Row[]) {
     reversed = new Set<string>();
   const history = new Map<string, Movement>();
   const key = (id: string, unit: string) => stockKey(roots.get(id) ?? id, unit);
+  let order = 1;
   function apply(id: string, m: Movement) {
     const original = m.reversal ? history.get(m.reversal) : undefined;
     if (
@@ -181,6 +182,7 @@ export function inventory(rows: Row[]) {
     }
     if (m.reversal) reversed.add(m.reversal);
     history.set(id, m);
+    order = Math.max(order, m.order + 1);
   }
   for (const { id, data } of journal(rows)) apply(id, data);
   return {
@@ -193,10 +195,9 @@ export function inventory(rows: Row[]) {
     reversed,
     key,
     apply,
-    order: Array.from(history.values()).reduce(
-      (next, m) => Math.max(next, m.order + 1),
-      1,
-    ),
+    get order() {
+      return order;
+    },
   };
 }
 export type Inventory = ReturnType<typeof inventory>;

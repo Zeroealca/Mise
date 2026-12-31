@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { liveQuery, type LocalStore } from "@mise/sync";
 import {
   inventory,
@@ -66,6 +66,8 @@ export default function Pantry({
   report: (dirty: boolean) => void;
 }) {
   const [rows, set] = useState<Rows>();
+  const [historyLimit, limitHistory] = useState(80);
+  const state = useMemo(() => rows && project(rows), [rows]);
   const [query, search] = useState(""),
     [filter, show] = useState("Todo"),
     [selected, select] = useState(""),
@@ -85,7 +87,7 @@ export default function Pantry({
     return () => report(false);
   }, [dirty, busy, report]);
   if (!rows) return <p>{error || "Cargando despensa…"}</p>;
-  const state = project(rows);
+
   if (!state)
     return (
       <p role="alert">
@@ -102,6 +104,19 @@ export default function Pantry({
         [...aliases].some(([alias, root]) => root === id && matches(alias)),
     )
     .sort((a, b) => names.get(a)!.localeCompare(names.get(b)!, "es"));
+  const matchesId = new Set(ids);
+  const history = state.history;
+  const visibleHistory = [];
+  for (const [id, m] of Array.from(history).reverse()) {
+    const lines = m.reversal ? history.get(m.reversal)!.lines : m.lines;
+    if (
+      query &&
+      !lines.some((l) => matchesId.has(state.roots.get(l.ingredientId)!))
+    )
+      continue;
+    visibleHistory.push({ id, m, lines });
+    if (visibleHistory.length > historyLimit) break;
+  }
   const ingredientId = ids.includes(selected) ? selected : (ids[0] ?? "");
   const unit = stockUnit.parse(
     measure === "kg" ? "g" : measure === "l" ? "ml" : measure,
@@ -129,6 +144,7 @@ export default function Pantry({
           value={query}
           disabled={dirty}
           onChange={(e) => {
+            limitHistory(80);
             search(e.target.value);
             select("");
           }}
@@ -307,15 +323,7 @@ export default function Pantry({
         </article>
       ))}
       <h3>Historial de movimientos</h3>
-      {[...state.history].reverse().map(([id, m]) => {
-        const lines = m.reversal
-          ? state.history.get(m.reversal)!.lines
-          : m.lines;
-        if (
-          query &&
-          !lines.some((l) => ids.includes(state.roots.get(l.ingredientId)!))
-        )
-          return null;
+      {visibleHistory.slice(0, historyLimit).map(({ id, m, lines }) => {
         return (
           <article key={id}>
             <strong>
@@ -371,6 +379,14 @@ export default function Pantry({
           </article>
         );
       })}
+      {visibleHistory.length > historyLimit && (
+        <button
+          className="secondary"
+          onClick={() => limitHistory((n) => n + 80)}
+        >
+          Mostrar movimientos anteriores
+        </button>
+      )}
     </section>
   );
 }

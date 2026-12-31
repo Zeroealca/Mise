@@ -311,11 +311,38 @@ export class LocalStore extends Dexie {
       };
     });
   }
+  // Reuse only inside this import transaction, after the catalog is complete.
+  async restoreMovements(
+    rows: { id: string; data: Payload }[],
+    authorized: () => boolean,
+  ) {
+    if (!rows.length) return;
+    await this.transaction("rw", this.tables, async () => {
+      this.assertActive();
+      if (this.account.workspace.role !== "OWNER" || !authorized())
+        throw new Error("forbidden");
+      const state = inventory(await this.visible());
+      for (const { id, data } of rows) {
+        if (!authorized() || data.restored !== true || (await this.read(id)))
+          throw new RangeError();
+        await this.append(
+          { ...this.create("pantry"), aggregateId: id },
+          "create",
+          data,
+          undefined,
+          state,
+        );
+      }
+      this.assertActive();
+      if (!authorized()) throw new Error("forbidden");
+    });
+  }
   private async append(
     context: EditContext,
     type: Operation["type"],
     payload: Payload | null,
     conversionId?: string,
+    restoreState?: ReturnType<typeof inventory>,
   ) {
     const { aggregateId, baseVersion, entity } = context;
     if (
@@ -354,7 +381,7 @@ export class LocalStore extends Dexie {
     if (dependency?.state === "incompatible")
       throw new Error("Incompatible chain");
     if (entity === "pantry" && this.registry === entities) {
-      const state = inventory(await this.visible());
+      const state = restoreState ?? inventory(await this.visible());
       const m = movementSchema.parse(payload);
       if (m.restored && this.account.workspace.role !== "OWNER")
         throw new Error("forbidden");
@@ -702,12 +729,12 @@ export class LocalStore extends Dexie {
         // still be awaiting acknowledgement on the main recipe.
         if (entry.op.conversionId) {
           if (batch.length) break;
-          const pair = await this.outbox
+          const group = await this.outbox
             .filter((e) => e.op.conversionId === entry.op.conversionId)
             .toArray();
-          if (pair.length === 2 && pair.every((e) => e.state === "pending"))
-            return pair;
-          if (pair.length === 1 && entry.seq)
+          if (group.length >= 2 && group.every((e) => e.state === "pending"))
+            return group;
+          if (group.length === 1 && entry.seq)
             await this.outbox.update(entry.seq, {
               state: "rejected",
               result: {

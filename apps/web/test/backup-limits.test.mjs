@@ -67,7 +67,7 @@ test("backup remaps side references and ordered alias chains without changing or
         id: main,
         data: { ...base, name: "Plato", ingredients: [], sideIds: [side] },
       },
-      { id: side, data: { ...base, isSide: true } },
+      { id: side, data: { ...base, isSide: true, categories: [] } },
     ],
     plans: [],
     shopping: [],
@@ -79,6 +79,7 @@ test("backup remaps side references and ordered alias chains without changing or
   const backup = await parseBackup(await exportBackup(store));
   const linked = backup.recipes.find((r) => r.data.isSide);
   assert.notEqual(linked.id, side);
+  assert.deepEqual(linked.data.categories, []);
   assert.deepEqual(backup.recipes.find((r) => !r.data.isSide).data.sideIds, [
     linked.id,
   ]);
