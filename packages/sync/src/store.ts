@@ -1,5 +1,7 @@
 import { Dexie, liveQuery, type Table } from "dexie";
 import {
+  inventory,
+  movementSchema,
   ingredientSchema,
   catalogLinks,
   recipeSchema,
@@ -37,6 +39,7 @@ export type EditContext = Readonly<{
 // Device-only labels. Never modify the serialized intent of an operation.
 export type References = Record<string, { ingredientId: string; name: string }>;
 type Draft = {
+  rejectedMovement?: boolean;
   references?: References;
   updatedAt?: string;
   draftId: string;
@@ -66,6 +69,18 @@ function sources(op: Operation): string[] {
           ...s.ingredients.map((i) => i.ingredientId),
         ]) ?? []
     );
+  if (op.entity === "pantry") {
+    const m = movementSchema.safeParse(op.payload).data;
+    return m
+      ? [
+          ...m.lines.flatMap((l) =>
+            l.purchase ? [l.ingredientId, l.purchase] : [l.ingredientId],
+          ),
+          ...(m.meal ? [m.meal.planId] : []),
+          ...(m.reversal ? [m.reversal] : []),
+        ]
+      : [];
+  }
   if (op.entity === "shopping") {
     const row = shoppingSchema.safeParse(op.payload).data;
     if (row)
@@ -241,7 +256,8 @@ export class LocalStore extends Dexie {
         ...(await this.remote.toArray()),
         ...(await this.drafts.toArray()),
       ])
-        rows.set(row.aggregateId, row);
+        if (!("rejectedMovement" in row && row.rejectedMovement))
+          rows.set(row.aggregateId, row);
       return [...rows.values()].filter((row) => row.payload);
     });
   }
@@ -337,6 +353,22 @@ export class LocalStore extends Dexie {
       .first();
     if (dependency?.state === "incompatible")
       throw new Error("Incompatible chain");
+    if (entity === "pantry" && this.registry === entities) {
+      const state = inventory(await this.visible());
+      const m = movementSchema.parse(payload);
+      if (m.restored && this.account.workspace.role !== "OWNER")
+        throw new Error("forbidden");
+      if (!m.restored)
+        for (const l of m.lines)
+          if (
+            l.minimum !== undefined &&
+            (state.stock.get(state.key(l.ingredientId, l.unit))?.revision ??
+              null) !== m.previousMinimum
+          )
+            throw new Error("stale-stock");
+      if (m.order !== state.order) throw new Error("stale-stock");
+      state.apply(aggregateId, m);
+    }
     if (entity === "recipe" && this.registry === entities) {
       const value = recipeSchema.nullable().parse(payload);
       if (
@@ -360,6 +392,17 @@ export class LocalStore extends Dexie {
     }
     if (entity === "ingredient" && this.registry === entities) {
       const rows = await this.visible();
+      if (
+        !payload &&
+        rows.some(
+          (r) =>
+            r.entity === "pantry" &&
+            movementSchema
+              .parse(r.payload)
+              .lines.some((l) => l.ingredientId === aggregateId),
+        )
+      )
+        throw new Error("in-use");
       const items = rows
         .filter((r) => r.entity === "ingredient")
         .map((r) => ({
@@ -676,6 +719,23 @@ export class LocalStore extends Dexie {
             });
           continue;
         }
+        // A second offline edit to a purchase or plan may still be waiting
+        // for the receipt of the first. Do not send its movement ahead of it.
+        if (entry.op.entity === "pantry" && batch.length) {
+          const dependencies = new Set(sources(entry.op));
+          const blocked = batch.filter((e) =>
+            dependencies.has(e.op.aggregateId),
+          );
+          if (
+            blocked.length &&
+            (await this.outbox
+              .where("op.aggregateId")
+              .anyOf(blocked.map((e) => e.op.aggregateId))
+              .filter((e) => e.state === "waiting" && e.seq! < entry.seq!)
+              .first())
+          )
+            break;
+        }
         const parsed = operationSchema.safeParse(entry.op);
         const reason = parsed.success
           ? problem(this.registry, parsed.data)
@@ -776,7 +836,13 @@ export class LocalStore extends Dexie {
           if (!next) await this.drafts.delete(op.aggregateId);
           else if (next.seq && next.state === "waiting")
             await this.outbox.update(next.seq, { state: "pending" });
-        } else await this.outbox.update(seq, { state: r.status, result: r });
+        } else {
+          if (op.entity === "pantry")
+            await this.drafts.update(op.aggregateId, {
+              rejectedMovement: true,
+            });
+          await this.outbox.update(seq, { state: r.status, result: r });
+        }
       }
       this.assertActive();
       signal?.throwIfAborted();

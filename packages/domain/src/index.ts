@@ -122,3 +122,7 @@ export function addAmounts(left: string, right: string) {
     b = exact(right);
   return reduced(a.n * b.d + b.n * a.d, a.d * b.d);
 }
+export function multiplyAmount(value: string, factor: number) {
+  const { n, d } = exact(value);
+  return reduced(n * BigInt(factor), d);
+}

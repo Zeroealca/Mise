@@ -426,3 +426,11 @@ Tras la migración se verificaron nueve checksums vigentes, estado actualizado y
 
 - Selector múltiple con búsqueda para acompañamientos y fusión. El recetario oculta acompañamientos hasta activar «Mostrar acompañamientos». Limpiar filtros restaura esa vista.
 - Verificación local con pnpm lint, typecheck y build. Chrome sin conexión en visual.mjs a 320, 390, 768 y 1440 px, incluida la variante MISE_SHOPPING_SHOTS. links.test.mjs pasó 3/3 con PostgreSQL temporal, incluida la fusión y la lectura desde otro cliente. Pendiente validación en dispositivos físicos.
+
+## V1.1 · Despensa
+
+- [x] Diario por cocina, ajustes y mínimos, historial compensatorio, fusión por alias, compras con descuento opcional e incorporación confirmada, preparación en Hoy y Planes y copia JSON. Véanse [producto](PRODUCT.md#v11--despensa) y [arquitectura](ARCHITECTURE.md#v11--diario-de-despensa).
+- [x] PostgreSQL temporal 17.12 en loopback, migración aditiva sobre las diez de V1.0. Pasaron pnpm format:check, lint, typecheck y build. Primera pasada de pnpm test con 185 pruebas antes de ampliar los casos de despensa.
+- [x] pnpm test:offline pasó 2/2 y build-transition.mjs con MISE_AUTO_RETRY=1 pasó 2/2 desde el build de 7d93816, con una y dos pestañas y cola offline.
+- [x] Sobre el build final local, pantry.test.mjs y el caso real de miembro de kitchen.test.mjs pasaron 4/4 en serie. Incluyen compra parcial, unidades incompatibles, acompañamiento y alias, recarga offline, consumo insuficiente, corrección, eliminación del plan, copia restaurada, dos perfiles, miembro y propietario, 426, retiros concurrentes y repetición de recibos. Una ejecución simultánea con la reconstrucción de dist agotó la espera inicial. La repetición con dist estable pasó.
+- [ ] Aceptación en dispositivos físicos y medición con historiales largos. Sin aplicar migraciones remotas, integrar en main ni publicar.

@@ -5,6 +5,7 @@ import {
   type Scope,
   type Active,
 } from "../workspaces/active.js";
+import { persistPantry, movements } from "../pantry.js";
 import { persistShopping } from "../shopping/persist.js";
 import { persistPlan } from "../plans/persist.js";
 import { persist } from "../recipes/persist.js";
@@ -36,10 +37,16 @@ function visible(active: Active, row: Pick<SyncEvent, "cursor" | "deletedAt">) {
   );
 }
 type SyncScope = Scope & {
+  supportsPantry?: boolean;
   supportsLinks?: boolean;
   supportsSections?: boolean;
 };
 async function requireLinks(tx: Tx, workspaceId: string, scope: SyncScope) {
+  if (
+    scope.supportsPantry === false &&
+    (await movements(tx, workspaceId, true)).length
+  )
+    throw new HttpException("Actualiza Mise para usar Despensa", 426);
   if (
     scope.supportsLinks === false &&
     ((await tx.recipe.findFirst({
@@ -176,6 +183,11 @@ export class SyncService {
           !Array.isArray(p) &&
           (p.aliasIds || p.isSide || p.sideIds),
       )
+    )
+      throw new HttpException("Actualiza Mise", 426);
+    if (
+      scope.supportsPantry === false &&
+      operations.some((o) => o.entity === "pantry")
     )
       throw new HttpException("Actualiza Mise", 426);
     const conversion = operations.some((op) => op.conversionId);
@@ -346,13 +358,16 @@ export class SyncService {
         result.reason = current?.deletedAt ? "restore-required" : "not-deleted";
       } else {
         const now = new Date();
-        const reason = await (
-          op.entity === "shopping"
-            ? persistShopping
-            : op.entity === "plan"
-              ? persistPlan
-              : persist
-        )(tx, workspaceId, op, now);
+        const reason =
+          op.entity === "pantry"
+            ? await persistPantry(tx, workspaceId, op, active.role === "OWNER")
+            : await (
+                op.entity === "shopping"
+                  ? persistShopping
+                  : op.entity === "plan"
+                    ? persistPlan
+                    : persist
+              )(tx, workspaceId, op, now);
         if (reason) {
           result.status = "rejected";
           result.reason = reason;

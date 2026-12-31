@@ -31,7 +31,7 @@ export async function request(
     ]),
     headers: {
       ...(path.startsWith("/sync/")
-        ? { "X-Mise-Sections": "1", "X-Mise-Links": "1" }
+        ? { "X-Mise-Sections": "1", "X-Mise-Links": "1", "X-Mise-Pantry": "1" }
         : {}),
       ...(path === "/sync/push" &&
       (body as { operations?: { entity: string }[] })?.operations?.[0]

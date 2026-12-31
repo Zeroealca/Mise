@@ -1,5 +1,6 @@
 import { recipeGroups } from "@mise/validation";
 import { Icon, type Visit } from "./shell";
+import { project, Prepare } from "./pantry";
 import type { RangeChoice } from "./shopping";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { LocalStore, liveQuery, type EditContext } from "@mise/sync";
@@ -135,7 +136,11 @@ async function read(db: LocalStore) {
         });
       }
     }
-    return { pool, plans: plans.sort((a, b) => b.time.localeCompare(a.time)) };
+    return {
+      stock: project(rows),
+      pool,
+      plans: plans.sort((a, b) => b.time.localeCompare(a.time)),
+    };
   });
 }
 type Item = Awaited<ReturnType<typeof read>>["plans"][number];
@@ -164,7 +169,10 @@ export default function Planner({
   db: LocalStore;
   report: (dirty: boolean) => void;
 }) {
-  const [{ pool, plans }, view] = useState<Awaited<ReturnType<typeof read>>>({
+  const [{ stock, pool, plans }, view] = useState<
+    Awaited<ReturnType<typeof read>>
+  >({
+    stock: null,
     pool: [],
     plans: [],
   });
@@ -473,7 +481,7 @@ export default function Planner({
           </label>
         )}
         {active ? (
-          <Today item={active} today={today} go={go} />
+          <Today db={db} stock={stock} item={active} today={today} go={go} />
         ) : !current.length ? (
           <article className="empty">
             <Icon name="bowl" />
@@ -828,6 +836,13 @@ export default function Planner({
                             : ""}
                       </strong>
                       <Dish s={s} people={p.people} />
+                      <Prepare
+                        db={db}
+                        state={stock}
+                        p={p}
+                        entry={e}
+                        id={context.aggregateId}
+                      />
                       {s.calories != null && (
                         <small>{calories([s.calories])}</small>
                       )}
@@ -1019,10 +1034,14 @@ function useToday() {
 }
 
 function Today({
+  db,
+  stock,
   item: { p, id },
   today,
   go,
 }: {
+  db: LocalStore;
+  stock: ReturnType<typeof project>;
   item: Item;
   today: string;
   go: (v: Visit) => void;
@@ -1046,6 +1065,7 @@ function Today({
                 {categories[meal]}
               </h3>
               <Dish s={s} people={p.people} />
+              <Prepare db={db} state={stock} p={p} entry={entry} id={id} />
               <p>
                 {p.people} {p.people === 1 ? "porción" : "porciones"}
                 {s.calories != null &&

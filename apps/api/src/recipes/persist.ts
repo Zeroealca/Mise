@@ -1,9 +1,11 @@
 import {
+  movementSchema,
   recipeSchema,
   catalogLinks,
   ingredientSchema,
   type WireOperation,
 } from "@mise/validation";
+import { movements } from "../pantry.js";
 import type { Prisma } from "../generated/prisma/client.js";
 
 // Caller holds the workspace lock. Business rejections must precede all writes.
@@ -68,6 +70,14 @@ export async function persist(
       }
     }
     if (!payload) {
+      if (
+        (await movements(tx, workspaceId)).some((r) =>
+          movementSchema
+            .parse(r.payload)
+            .lines.some((l) => l.ingredientId === id),
+        )
+      )
+        return "in-use";
       if (
         await tx.recipeIngredient.findFirst({
           where: { workspaceId, ingredientId: id, recipe: { deletedAt: null } },

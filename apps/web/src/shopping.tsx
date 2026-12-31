@@ -1,3 +1,4 @@
+import { project, Receive } from "./pantry";
 import {
   useContext,
   useEffect,
@@ -193,6 +194,7 @@ export default function Shopping({
           ? day
           : until;
   const [result, view] = useState<{
+    stock: ReturnType<typeof project>;
     saved: Saved[];
     catalog: ReturnType<typeof catalogOf>;
   }>();
@@ -206,6 +208,7 @@ export default function Shopping({
           (r) => r.entity === "shopping" && r.payload?.planId === id,
         );
         return {
+          stock: project(visible),
           catalog: catalogOf(visible),
           saved: await Promise.all(
             rows.map(async (r) => ({
@@ -321,6 +324,7 @@ export default function Shopping({
         current?.key === key &&
         saved && (
           <Checklist
+            stock={result.stock}
             catalog={result.catalog}
             report={report}
             key={key}
@@ -336,6 +340,7 @@ export default function Shopping({
 }
 type Scope = Pick<Purchase, "listId" | "planId" | "start" | "end">;
 function Checklist({
+  stock,
   catalog,
   report,
   db,
@@ -345,11 +350,13 @@ function Checklist({
 }: {
   db: LocalStore;
   p: Plan;
+  stock: ReturnType<typeof project>;
   scope: Scope;
   report: Report;
   catalog: ReturnType<typeof catalogOf>;
   saved: Saved[];
 }) {
+  const [discount, toggle] = useState(false);
   const { start, end } = scope;
   const [filter, show] = useState("Todos"),
     [message, tell] = useState(""),
@@ -425,6 +432,43 @@ function Checklist({
         Number(!!a.inactive) - Number(!!b.inactive) ||
         a.name.localeCompare(b.name, "es"),
     );
+  // Allocate a shared balance once, even when several historical aliases occur.
+  const remaining = new Map<string, string>();
+  const targets = new Map<string, string>();
+  if (discount && stock)
+    for (const item of items) {
+      const { row, required, inactive } = item;
+      const r = row.data;
+      if (inactive || !r.ingredientId || !required) continue;
+      const k = stock.key(r.ingredientId, r.unit);
+      const available = remaining.get(k) ?? stock.stock.get(k)?.quantity ?? "0";
+      const credited =
+        stock.credited.get(row.context?.aggregateId ?? "") ?? "0";
+      const bought = balance(String(r.bought), credited);
+      const missing = balance(required, bought);
+      const pending = balance(missing, available);
+      remaining.set(k, balance(available, missing));
+      targets.set(rowKey(row), addAmounts(String(r.bought), pending));
+      item.done = pending === "0";
+      item.detail =
+        "Necesario " +
+        displayAmount(required, item.unit) +
+        " · Disponible " +
+        displayAmount(available, item.unit) +
+        " · Por comprar " +
+        displayAmount(pending, item.unit) +
+        " · Comprado " +
+        displayAmount(String(r.bought), item.unit) +
+        (credited !== "0"
+          ? " · Incorporado " + displayAmount(credited, item.unit)
+          : "") +
+        [...(row.need?.notes ?? []), r.note]
+          .filter(Boolean)
+          .map((note) => " · " + note)
+          .join("");
+      item.text =
+        (item.done ? "[x] " : "[ ] ") + item.name + " · " + item.detail;
+    }
   const available = new Set(
     items.filter((i) => i.required && !i.inactive).map((i) => rowKey(i.row)),
   );
@@ -468,6 +512,37 @@ function Checklist({
         data: { ...r, name, bought, note: "" },
         need: { ...first.row.need!, notes, quantity, names: [name] },
       };
+      if (discount && stock && quantity) {
+        const available =
+          stock.stock.get(stock.key(root, r.unit))?.quantity ?? "0";
+        const outside = group.reduce(
+          (sum, i) =>
+            addAmounts(
+              sum,
+              balance(
+                String(i.row.data.bought),
+                stock.credited.get(i.row.context?.aggregateId ?? "") ?? "0",
+              ),
+            ),
+          "0",
+        );
+        const pending = balance(balance(quantity, available), outside);
+        const done = pending === "0";
+        const detail =
+          "Necesario " +
+          displayAmount(quantity, first.unit) +
+          " · Disponible " +
+          displayAmount(available, first.unit) +
+          " · Por comprar " +
+          displayAmount(pending, first.unit);
+        return {
+          row,
+          ...describe(row),
+          done,
+          detail,
+          text: (done ? "[x] " : "[ ] ") + name + " · " + detail,
+        };
+      }
       return { row, ...describe(row) };
     }),
     count = active.filter((i) => i.done).length;
@@ -507,7 +582,9 @@ function Checklist({
   }
   const [adding, setAdding] = useState(false);
   const [manuals, setManuals] = useState(new Map<string, ManualEdit>());
-  const dirty = manuals.size > 0 || [...edits.values()].some((e) => !!e.value);
+  const [receiving, review] = useState(false);
+  const dirty =
+    receiving || manuals.size > 0 || [...edits.values()].some((e) => !!e.value);
   useEffect(() => {
     report(dirty || busy);
     return () => report(false);
@@ -626,6 +703,24 @@ function Checklist({
   const present = new Set(rows.map(rowKey));
   return (
     <>
+      <label>
+        <input
+          type="checkbox"
+          disabled={!stock}
+          checked={discount}
+          onChange={(e) => toggle(e.target.checked)}
+        />{" "}
+        Descontar existencias
+      </label>
+      {stock && writable && (
+        <Receive
+          onReview={review}
+          db={db}
+          state={stock}
+          catalog={catalog}
+          saved={saved}
+        />
+      )}
       <div className="basket-status" data-editing={dirty || busy || undefined}>
         <div>
           <p>
@@ -765,13 +860,22 @@ function Checklist({
               <label>
                 <input
                   type="checkbox"
-                  disabled={busy || !!inactive || !writable}
+                  disabled={
+                    busy ||
+                    !!inactive ||
+                    !writable ||
+                    (discount && done && r.bought === "0")
+                  }
                   checked={done}
                   onChange={() =>
                     void save(context, {
                       ...r,
                       name,
-                      bought: required ? (done ? "0" : required) : !done,
+                      bought: required
+                        ? done
+                          ? "0"
+                          : (targets.get(key) ?? required)
+                        : !done,
                     })
                   }
                 />

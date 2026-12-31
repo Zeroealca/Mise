@@ -37,6 +37,12 @@ import { PrismaModule } from "../database/prisma.module.js";
 import { SyncService } from "./sync.service.js";
 const syncDocs = makeSyncDocs();
 @ApiHeader({
+  name: "X-Mise-Pantry",
+  required: false,
+  description:
+    "1 para movimientos inmutables de despensa. Solo create, máximo 58 000 bytes.",
+})
+@ApiHeader({
   name: "X-Mise-Links",
   required: false,
   description:
@@ -75,6 +81,7 @@ class SyncController {
     return {
       session: { sessionId: req.sessionId, expiresAt: req.expiresAt },
       membershipId: data.membershipId,
+      supportsPantry: req.headers["x-mise-pantry"] === "1",
       supportsLinks: req.headers["x-mise-links"] === "1",
       supportsSections: req.headers["x-mise-sections"] === "1",
     };

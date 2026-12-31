@@ -256,6 +256,17 @@ test(
     await amount(p).fill("450");
     await click(p, "Registrar compra");
     await p.getByText(/Comprado 450 g/).waitFor();
+    await click(p, "Incorporar compras a la despensa");
+    await click(p, "Confirmar entrada");
+    await see(p, "Sincronizado");
+    const ownerPage = await c.newPage();
+    await ownerPage.goto(url);
+    await click(ownerPage, "Despensa");
+    await ownerPage
+      .getByText(/ · 450 g$/)
+      .first()
+      .waitFor();
+    await ownerPage.close();
     await see(p, "Sincronizado");
     await p.evaluate(() => {
       window.print = () => {};
@@ -330,7 +341,7 @@ test(
           .filter((x) => x.result.status === "applied")
           .map((x) => x.result.record.entity),
       ),
-      new Set(["recipe", "plan", "ingredient", "shopping"]),
+      new Set(["recipe", "plan", "ingredient", "shopping", "pantry"]),
     );
     await openList(p);
     await p.evaluate(() => {

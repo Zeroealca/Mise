@@ -1,3 +1,4 @@
+import { inventory, movementSchema } from "./pantry.js";
 import { z } from "zod";
 import { planSchema } from "./plans.js";
 import { catalogLinks, recipeSchema, ingredientSchema } from "./recipes.js";
@@ -10,12 +11,19 @@ export const backupSchema = z
     ingredients: z.array(row.extend({ data: ingredientSchema })),
     recipes: z.array(row.extend({ data: recipeSchema })),
     plans: z.array(row.extend({ data: planSchema })),
+    pantry: z.array(row.extend({ data: movementSchema })).exactOptional(),
     shopping: z.array(row.extend({ data: shoppingSchema })),
     archivedIngredients: z.array(id),
     archivedRecipes: z.array(id),
   })
   .refine((b) => {
-    const ids = [...b.ingredients, ...b.recipes, ...b.plans, ...b.shopping]
+    const ids = [
+      ...b.ingredients,
+      ...b.recipes,
+      ...b.plans,
+      ...b.shopping,
+      ...(b.pantry ?? []),
+    ]
       .map((r) => r.id)
       .concat(b.archivedIngredients, b.archivedRecipes);
     if (ids.length > 5000 || new Set(ids).size !== ids.length) return false;
@@ -31,6 +39,18 @@ export const backupSchema = z
       return false;
     try {
       catalogLinks(b.ingredients);
+      inventory([
+        ...b.ingredients.map((r) => ({
+          entity: "ingredient",
+          aggregateId: r.id,
+          payload: r.data,
+        })),
+        ...(b.pantry ?? []).map((r) => ({
+          entity: "pantry",
+          aggregateId: r.id,
+          payload: r.data,
+        })),
+      ]);
     } catch {
       return false;
     }
