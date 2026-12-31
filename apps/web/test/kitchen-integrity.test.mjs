@@ -295,21 +295,25 @@ test(
       .getByText("Cocina renombrada", { exact: true })
       .first()
       .waitFor({ state: "attached" });
+    // Finish the pageshow access check before changing membership.
+    const restoredAccess = p.waitForRequest((r) =>
+      r.url().endsWith("/workspaces/access"),
+    );
     await restore(p, name(p), "Edición privada");
+    const restoredResponse = await (await restoredAccess).response();
+    await restoredResponse.finished();
     const guest = await db.user.create({
       data: { name: "Visita", email: uuid() + "@example.org" },
     });
     const member = await db.workspaceMember.create({
       data: { userId: guest.id, workspaceId: a.workspace.id, role: "MEMBER" },
     });
-    const response = p.waitForResponse((r) =>
+    const refreshedAccess = p.waitForRequest((r) =>
       r.url().endsWith("/workspaces/access"),
     );
     await focus();
-    assert.equal(
-      (await (await response).json()).workspace.hasOtherMembers,
-      true,
-    );
+    const response = await (await refreshedAccess).response();
+    assert.equal((await response.json()).workspace.hasOtherMembers, true);
     await restore(p, name(p), "Edición privada");
     await db.workspaceMember.delete({
       where: { membershipId: member.membershipId },
