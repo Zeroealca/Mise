@@ -1,3 +1,4 @@
+import { movementSchema } from "./pantry.js";
 import { shoppingSchema } from "./shopping.js";
 import { planSchema } from "./plans.js";
 import { ingredientSchema, recipeSchema } from "./recipes.js";
@@ -17,6 +18,7 @@ const canWrite: Adapter["canWrite"] = (role) =>
   role === "OWNER" || role === "MEMBER";
 export const entities: Registry = new Map<string, Adapter>([
   ["ingredient", { schema: ingredientSchema, canWrite }],
+  ["pantry", { schema: movementSchema, canWrite }],
   ["plan", { schema: planSchema, canWrite }],
   ["shopping", { schema: shoppingSchema, canWrite }],
   ["recipe", { schema: recipeSchema, canWrite }],
@@ -65,6 +67,7 @@ export function validatePayload(
   );
 }
 export function problem(registry: Registry, op: Operation) {
+  if (op.entity === "pantry" && op.type !== "create") return "immutable";
   if (!registry.has(op.entity)) return "unsupported";
   if (
     (op.type === "create") !== (op.baseVersion === 0) ||
@@ -79,7 +82,7 @@ export function problem(registry: Registry, op: Operation) {
     return "invalid-data";
   if (
     encodeURIComponent(JSON.stringify(op)).replace(/%../g, "x").length >
-    (op.entity === "plan" ? 1000000 : 16000)
+    (op.entity === "plan" ? 1000000 : op.entity === "pantry" ? 58000 : 16000)
   )
     return "too-large";
   return null;
@@ -143,6 +146,10 @@ export const makeSyncDocs = (): Record<"push" | "page" | "results", object> => {
         operations: z
           .array(
             z.union([
+              operationSchema.extend({
+                entity: z.literal("pantry"),
+                payload: movementSchema,
+              }),
               operationSchema.extend({
                 entity: z.literal("shopping"),
                 payload: shoppingSchema.nullable(),

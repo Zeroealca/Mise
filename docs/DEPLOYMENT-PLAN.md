@@ -1,6 +1,6 @@
 # Mise · Migración y publicación
 
-**Procedimiento vigente** · [Publicación de V1.0](#publicación-de-v10). Las fases F7 que siguen son antecedentes de configuración y ensayos. Para el corte se aplica únicamente el procedimiento de V1.0.
+**Procedimiento vigente** · [Publicación de V1.1](#publicación-de-v11). El procedimiento de V1.0 se conserva para consulta histórica. Las aprobaciones de integración y publicación son independientes.
 
 F7.1 prepara archivos locales. Ningún destino está provisionado por esta intervención. El objetivo de 0 USD supone uso personal, cuotas disponibles, gastos adicionales desactivados y aceptación de suspensión. Revisar también [F7.0](F7.0.md). No se promete disponibilidad continua.
 
@@ -179,3 +179,71 @@ Exigir estado al día, ambos diff vacíos y resultados 10, 0, 0 antes de habilit
 ### 6. Contingencia
 
 Ante discrepancias, mezcla de versiones, fallo de OAuth o pérdida de cola, suspender tráfico privado y preservar evidencias. Mantener el esquema aditivo. Antes de cualquier escritura extendida solo considerar una pareja previa de API y web si se ha descartado también la existencia de cambios offline nuevos. En caso de duda, o tras la primera escritura extendida, corregir hacia delante con soporte de protocolo 3, secciones y enlaces. Publicar un worker corregido con bytes distintos. Una restauración requiere autorización independiente, destino aislado y conciliación de escrituras posteriores. No sobrescribir producción con el dump.
+
+## Publicación de V1.1
+
+Este procedimiento parte de V1.0 con diez migraciones vigentes hasta `20261230000000_recipe_links`. El candidato se revisa en `feat/v1-1-despensa`. La única migración nueva es `20261231020000_v11`, SHA-256 `7bfd1fa6b338f45f746e9be56c66e6c0c251f9fd0e4134e84f77a490459e81ee`. En una transacción crea el índice parcial del diario y sustituye la comprobación de recetas para que solo los acompañamientos puedan tener categorías vacías. Conserva las filas. El límite de espera de bloqueo es de cinco segundos. Reservar tiempo para construir el índice y validar la restricción.
+
+1. **Autorizar el corte.** Registrar el SHA completo revisado y su CI aprobado. Validar dispositivos, responsables, ventana, cuotas, permisos, orígenes y despliegues automáticos desactivados. Integrar solo con autorización aparte. Si cambia el SHA, revisar el diff y exigir CI verde del SHA que se va a publicar. Usar el mismo commit en ambos proveedores, sin activar invitaciones ni cambiar secretos.
+2. **Preparar.** En un checkout limpio con Node 24 y pnpm 11.21.0, guardar ediciones y revisar colas en todos los dispositivos. Exportar JSON cuando sea posible. Un respaldo que excede 5 000 registros o 10 MB falla explícitamente. El JSON no sustituye a la copia de la base ni incluye el outbox. Conservar los perfiles locales. Pausar tráfico privado, detener escrituras y drenar solicitudes. Mantener la pausa durante copia, migración y publicación.
+3. **Verificar origen e historial.** Usar Bash y herramientas PostgreSQL 17. Configurar fuera del repositorio PGSERVICE=mise_prod y DIRECT_URL administrativa para la misma base y rama. Verificar por separado que mise_restore apunta a una base vacía aislada. No imprimir cadenas de conexión. Definir SHA y BACKUP_ROOT en un volumen cifrado.
+
+```bash
+set -euo pipefail
+umask 077
+unset TEST_DATABASE_URL NODE_ENV
+: "${SHA:?Falta SHA aprobado}" "${DIRECT_URL:?Falta conexión directa}" "${BACKUP_ROOT:?Falta destino cifrado}"
+export PGSERVICE=mise_prod PGTZ=UTC
+test "$(git rev-parse HEAD)" = "$SHA"
+pnpm install --prod=false --frozen-lockfile
+out=$(mktemp -d "$BACKUP_ROOT/mise-v11.XXXXXXXX")
+psql -X -v ON_ERROR_STOP=1 -c 'SELECT current_database(),current_user,version()'
+psql -X -v ON_ERROR_STOP=1 -c 'SELECT migration_name,finished_at,rolled_back_at FROM _prisma_migrations ORDER BY started_at'
+shasum -a 256 apps/api/prisma/migrations/*/migration.sql | awk -F'[ /]+' '{print $6"|"$1}' > "$out/expected"
+history_v11() {
+  psql -XqAt -v ON_ERROR_STOP=1 -c 'SELECT migration_name,checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name'
+}
+history_v11 > "$out/applied"
+test "$(wc -l < "$out/expected")" -eq 11
+head -n 10 "$out/expected" > "$out/v10"
+diff -u "$out/v10" "$out/applied"
+pnpm --filter @mise/api exec prisma migrate status || echo 'Comprobar que solo está pendiente 20261231020000_v11'
+```
+
+**Detenerse ante cualquier divergencia.** Revisar el estado de Prisma y exigir cero fallos sin resolver. Si ya coinciden las once migraciones, no volver a aplicar. Si aparecen los ensayos provisionales `20261231000000_pantry` o `20261231010000_side_categories`, suspender el corte y reconciliar el historial en una copia. Nunca borrar filas de Prisma, forzar resolve ni hacer reset.
+
+4. **Respaldar y demostrar restauración.** Ejecutar solo con los destinos confirmados. La opción v11 incluye las columnas de alias y acompañamientos en las huellas. Comparar también triggers, permisos e identidad del destino en el ensayo.
+
+```bash
+pg_dump -Fc --no-owner --no-acl -f "$out/mise.dump"
+shasum -a 256 "$out/mise.dump" > "$out/mise.sha256"
+shasum -a 256 -c "$out/mise.sha256"
+PGSERVICE=mise_restore pg_restore -e -1 --no-owner --no-acl -d 'service=mise_restore' "$out/mise.dump"
+snapshot_v11() {
+  PGSERVICE="$1" psql -XqAt -v ON_ERROR_STOP=1 -v v11=1 -f docs/v1-integrity.sql
+}
+snapshot_v11 mise_prod > "$out/before"
+snapshot_v11 mise_restore > "$out/restored"
+test "$(wc -l < "$out/before")" -eq 19
+diff -u "$out/before" "$out/restored"
+```
+
+5. **Migrar una sola vez tras la autorización.** Exigir las 19 huellas sin cambios, las once migraciones vigentes y sus checksums, diff vacío, índice válido y restricción validada. Ante fallo mantener la pausa y diagnosticar antes de reintentar.
+
+```bash
+pnpm db:migrate
+pnpm --filter @mise/api exec prisma migrate status
+pnpm --filter @mise/api exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+history_v11 > "$out/after-migrations"
+diff -u "$out/expected" "$out/after-migrations"
+snapshot_v11 mise_prod > "$out/after"
+diff -u "$out/before" "$out/after"
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+SELECT indisvalid,pg_get_indexdef(indexrelid) FROM pg_index WHERE indexrelid='sync_events_pantry_workspace'::regclass;
+SELECT convalidated,pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='recipes'::regclass AND conname='recipes_check';
+SQL
+```
+
+6. **Publicar manualmente Render y después Vercel.** Usar el build y las variables de V1.0, retirar instancias antiguas y verificar SHA, salud y acceso autenticado en Render antes de subir la SPA y el gateway. Confirmar las cabeceras anteriores y `X-Mise-Pantry: 1` y `X-Mise-Side-Groups: 1`. Con datos incompatibles, un cliente antiguo debe recibir 426. No guardar respuestas privadas en caché.
+7. **Reabrir gradualmente.** Actualizar la PWA en el perfil original tras guardar ediciones en todas las pestañas. Comprobar identidad, versión del worker, recarga offline, conservación de la cola y sincronización al reconectar. Verificar por lectura planes, compras, snapshots y saldos. Reservar conversiones, consumos y pruebas de reintento con datos sintéticos para el entorno aislado. Vigilar 4xx, 5xx, latencia, bytes y cuotas.
+8. **Contingencia.** Si falla el corte, bloquear tráfico privado y preservar colas y recibos. No retroceder a V1.0 si existen movimientos, acompañamientos sin categorías o conversiones múltiples, incluso en dispositivos offline. Corregir hacia delante con API y PWA compatibles. Toda restauración requiere autorización independiente, destino aislado y conciliación de las escrituras posteriores.

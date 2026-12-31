@@ -12,6 +12,7 @@
     "@mise/sync": "workspace:*",
     "@mise/types": "workspace:*",
     "@mise/validation": "workspace:*",
+    "pdf-lib": "1.17.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "7.93.0",

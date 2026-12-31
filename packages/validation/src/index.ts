@@ -52,6 +52,7 @@ export * from "./recipes.js";
 export * from "./plans.js";
 export * from "./shopping.js";
 export * from "./backup.js";
+export * from "./pantry.js";
 
 export const sharedProtocol = 3;
 export const sharedAccessSchema = accessSchema

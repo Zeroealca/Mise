@@ -37,10 +37,22 @@ import { PrismaModule } from "../database/prisma.module.js";
 import { SyncService } from "./sync.service.js";
 const syncDocs = makeSyncDocs();
 @ApiHeader({
+  name: "X-Mise-Side-Groups",
+  required: false,
+  description:
+    "1 para acompañamientos sin categorías y conversión de varias secciones.",
+})
+@ApiHeader({
+  name: "X-Mise-Pantry",
+  required: false,
+  description:
+    "1 para movimientos inmutables de despensa. Solo create, máximo 58 000 bytes.",
+})
+@ApiHeader({
   name: "X-Mise-Links",
   required: false,
   description:
-    "1 para acompañamientos y alias. La conversión usa dos operaciones con el mismo conversionId.",
+    "1 para acompañamientos y alias. La conversión agrupa de 1 a 19 altas de acompañamientos y al final el plato con el mismo conversionId.",
 })
 @ApiHeader({
   name: "X-Mise-Sections",
@@ -75,6 +87,8 @@ class SyncController {
     return {
       session: { sessionId: req.sessionId, expiresAt: req.expiresAt },
       membershipId: data.membershipId,
+      supportsSideGroups: req.headers["x-mise-side-groups"] === "1",
+      supportsPantry: req.headers["x-mise-pantry"] === "1",
       supportsLinks: req.headers["x-mise-links"] === "1",
       supportsSections: req.headers["x-mise-sections"] === "1",
     };

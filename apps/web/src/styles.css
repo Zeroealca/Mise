@@ -306,12 +306,12 @@ main:has(.shell) > :not(.entry) {
     calc(0.45rem + env(safe-area-inset-bottom))
     max(0.4rem, env(safe-area-inset-left));
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.25rem;
 }
 .shell > nav button {
   flex-direction: column;
-  font-size: 0.8rem;
+  font-size: clamp(0.65rem, 3.1vw, 0.8rem);
   color: var(--muted-foreground);
   padding-inline: 0;
 }
@@ -701,12 +701,24 @@ header .kitchen-name {
 .book .catalog-row {
   padding: 0.875rem 1rem;
 }
-.tile {
+.recipe-tile {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
   background: var(--surface);
   color: var(--foreground);
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
+}
+.recipe-tile .tile {
+  flex: 1;
+  color: inherit;
+  background: transparent;
+  border-radius: inherit;
+}
+.recipe-tile details {
+  border-top: 1px solid var(--border);
 }
 .tile:enabled:hover,
 .history .dish-title:hover {
@@ -1436,4 +1448,18 @@ dialog:has(.profile-grid) {
 }
 .composer > label:has(input[name="name"]):not(label + label) {
   grid-column: 1/-1;
+}
+
+.pantry form {
+  display: grid;
+  gap: 0.8rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+.pantry :is(label, select, input),
+.meal-row input {
+  min-width: 0;
+  max-width: 100%;
 }

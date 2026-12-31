@@ -3,6 +3,7 @@
     "deploymentEnabled": {
       "feat/protein-variety": false,
       "feat/f6-4-5": false,
+      "feat/v1-1-despensa": false,
       "main": false
     }
   },

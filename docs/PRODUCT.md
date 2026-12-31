@@ -10,7 +10,7 @@
 - PDF local: completo (calendario, compras y recetas), compras, recetas. Incluir nombre, ingredientes, kcal y preparación, porciones y rango; deduplicar snapshots idénticos. Calorías desconocidas no cuentan como cero; indicar total parcial.
 - Inicio con comidas del día, Recetas, Planes (historial), Compras, Ajustes. Español, mobile-first, tema claro/oscuro. Exportar respaldo JSON versionado e importar con validación y vista previa.
 ## V2
-Favoritos con ponderación configurable sin romper restricciones; invitaciones por código revocable, de un uso y con caducidad; workspaces compartidos, inventario y presupuesto. Sin correo transaccional.
+Favoritos con ponderación configurable sin romper restricciones; invitaciones por código revocable, de un uso y con caducidad; workspaces compartidos y presupuesto. Sin correo transaccional.
 
 ## Recetario de F3
 
@@ -46,8 +46,24 @@ Una sección puede tener solo ingredientes o solo pasos. Se evalúan los requisi
 
 ## Acompañamientos y fusión de ingredientes
 
-En Recetas se puede crear un acompañamiento desde «Nueva receta», vincular varios a un plato o convertir una sección al guardar. Cada vínculo sirve una porción del acompañamiento por comensal. El plato usa la versión local vigente. Un acompañamiento no puede vincular otro ni participar solo en un menú. Para eliminarlo hay que desvincularlo de todos los platos activos.
+En Recetas se puede crear un acompañamiento desde «Nueva receta», vincular varios a un plato o convertir varias secciones al guardar. Los acompañamientos no requieren categorías de comida. Desayuno, Almuerzo y Merienda se eligen en el plato principal. Cada vínculo sirve una porción del acompañamiento por comensal. El plato usa la versión local vigente. Un acompañamiento no puede vincular otro ni participar solo en un menú. Para eliminarlo hay que desvincularlo de todos los platos activos.
 
-Las kcal del plato principal excluyen sus acompañamientos. Al convertir una sección, indicar sus kcal por persona permite restarlas del total anterior. Si se omiten, se advierte que ambos valores quedarán indeterminados. El total compuesto es desconocido si falta cualquier valor. Los planes guardados conservan sus fichas, incluidas las cantidades y las kcal de entonces.
+Las kcal del plato principal excluyen sus acompañamientos. Al convertir secciones, cada una tiene su propia cantidad de kcal por persona y una casilla «Restar estas kcal del total del plato». Déjala marcada si la cantidad ya estaba incluida en el total. Desmárcala si debe sumarse al servir. Por ejemplo, de 500 kcal con una sección de 100 marcada y otra de 40 desmarcada, se guardan 400 para el plato principal y se muestran 540 al servir. Si se desconoce una cantidad, el total compuesto queda indeterminado. Si además está marcada la resta, también queda indeterminado el valor del plato principal. El total compuesto es desconocido si falta cualquier valor. Los planes guardados conservan sus fichas, incluidas las cantidades y las kcal de entonces.
 
 En Ingredientes, «Fusionar ingredientes» permite elegir dos o más registros, revisar las recetas afectadas, elegir el nombre principal y confirmar. Los demás nombres siguen reservados como alias. Las líneas originales conservan cantidad, unidad y nota. La lista, la copia y el PDF suman medidas compatibles. En planes anteriores se pueden ajustar compras y exclusiones por origen. Los productos manuales se mantienen separados.
+
+## V1.1 · Despensa
+
+Despensa comparte el catálogo de la cocina. Busca por nombre o alias, selecciona una unidad y registra una entrada, una salida o un mínimo. Deja vacío el mínimo para quitarlo. Se aceptan decimales y fracciones. Los filtros muestran agotados y productos bajo el mínimo. Los saldos se combinan al fusionar ingredientes. Para cada unidad compatible se muestra el último mínimo registrado. El catálogo conserva los ingredientes con historial.
+
+En Compras, «Descontar existencias» se activa por vista y empieza apagado. Las listas no reservan productos. Las compras ya incorporadas cuentan por su saldo actual en la despensa, sin volver a descontarlas como compras externas. La copia y la impresión usan la vista consolidada. «Incorporar compras a la despensa» propone el resto comprado de cada producto. Se puede reducir la cantidad o dejarla vacía. Los manuales requieren nombre o alias del catálogo y unidad reconocida. Los productos al gusto o sin medida no generan cantidades.
+
+En Hoy y Planes, «Marcar como preparada» abre el consumo para las porciones indicadas. Se usa la ficha histórica, incluidos los acompañamientos. Se avisa si falta producto y solo se retira lo disponible. Una preparación pertenece a la entrada del menú. Los cambios y bajas del plan dejan intactos los movimientos. Para rectificar usa «Corregir movimiento» en el historial. La inversión afecta al registro completo y conserva el original. Después puedes confirmar las cantidades correctas. Si una entrada ya se consumió y no se puede invertir completa, registra un ajuste manual por la diferencia.
+
+Cada confirmación queda en el dispositivo y se sincroniza al recuperar conexión. Si otra persona ya registró la misma comida o cambió el saldo, revisa los movimientos rechazados antes de repetir la operación. Importar un respaldo crea copias independientes, incluidos el historial y los mínimos.
+
+## Mi recetario
+
+En la tarjeta de un plato, abre «Cambiar categorías» y marca todas las que correspondan. Cada cambio se guarda en el dispositivo y se sincroniza al recuperar conexión. Para sustituir la única categoría, marca primero la nueva. Si quitas la categoría del filtro activo, la tarjeta desaparece de esa vista. Los acompañamientos se gestionan por separado.
+
+«Descargar recetario PDF» incluye todas las recetas guardadas, incluso los borradores y los acompañamientos ocultos por los filtros. El índice y las opciones de acompañamiento enlazan a sus fichas. Las referencias de página también sirven en papel. El archivo se genera en el dispositivo y queda en tus descargas.

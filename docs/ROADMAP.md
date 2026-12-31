@@ -426,3 +426,42 @@ Tras la migración se verificaron nueve checksums vigentes, estado actualizado y
 
 - Selector múltiple con búsqueda para acompañamientos y fusión. El recetario oculta acompañamientos hasta activar «Mostrar acompañamientos». Limpiar filtros restaura esa vista.
 - Verificación local con pnpm lint, typecheck y build. Chrome sin conexión en visual.mjs a 320, 390, 768 y 1440 px, incluida la variante MISE_SHOPPING_SHOTS. links.test.mjs pasó 3/3 con PostgreSQL temporal, incluida la fusión y la lectura desde otro cliente. Pendiente validación en dispositivos físicos.
+
+## V1.1 · Despensa
+
+- [x] Diario por cocina, ajustes y mínimos, historial compensatorio, fusión por alias, compras con descuento opcional e incorporación confirmada, preparación en Hoy y Planes y copia JSON. Véanse [producto](PRODUCT.md#v11--despensa) y [arquitectura](ARCHITECTURE.md#v11--diario-de-despensa).
+- [x] PostgreSQL temporal 17.12 en loopback, migración aditiva sobre las diez de V1.0. Pasaron pnpm format:check, lint, typecheck y build. Primera pasada de pnpm test con 185 pruebas antes de ampliar los casos de despensa.
+- [x] pnpm test:offline pasó 2/2 y build-transition.mjs con MISE_AUTO_RETRY=1 pasó 2/2 desde el build de 7d93816, con una y dos pestañas y cola offline.
+- [x] Sobre el build final local, pantry.test.mjs y el caso real de miembro de kitchen.test.mjs pasaron 4/4 en serie. Incluyen compra parcial, unidades incompatibles, acompañamiento y alias, recarga offline, consumo insuficiente, corrección, eliminación del plan, copia restaurada, dos perfiles, miembro y propietario, 426, retiros concurrentes y repetición de recibos. Una ejecución simultánea con la reconstrucción de dist agotó la espera inicial. La repetición con dist estable pasó.
+- [ ] Aceptación en dispositivos físicos. Sin aplicar migraciones remotas, integrar en main ni publicar.
+- [x] pnpm test pasó 188/188 sobre 7419cf5. El [primer CI](https://github.com/Zeroealca/Mise/actions/runs/52876604393) pasó pruebas y build, pero pnpm audit informó tres avisos de glob en Workbox. Se actualizó la resolución existente a 15.0.5 sin añadir dependencias directas. Instalación congelada local con scripts omitidos, pnpm audit sin avisos, formato, lint, tipos, build con 20 recursos en precaché, transición PWA 2/2 y test:offline 2/2.
+
+### Acompañamientos sin categorías y conversión de varias secciones
+
+- [x] Se permite crear acompañamientos sin categorías y elegir por sección si se restan las kcal. La conversión guarda todos los acompañamientos y el plato en un único lote. La prueba previa de categorías se incorpora a la migración consolidada de V1.1.
+- [x] Pasaron pnpm format:check, lint, typecheck, build y 46/46 pruebas dirigidas de API y web en recipes, plans, import-recipes, links, sections, quick-entry, backup-limits y pantry. Chrome verificó recarga offline, dos secciones con distinta política de kcal, lectura en otro dispositivo, rechazo de clientes antiguos y reversión del lote ante conflicto.
+
+### Cierre técnico de V1.1
+
+- [x] Se reutiliza el [CI aprobado de 0250c3b](https://github.com/Zeroealca/Mise/actions/runs/52877975460) como referencia de Despensa y la verificación anterior de acompañamientos. Sobre el cierre local pasaron 11/11 casos dirigidos de links, pantry, backup-limits y pantry-history con PostgreSQL temporal y Chrome. El plan solo contiene el plato principal. De 500 kcal se descuentan 100 y se incorporan acompañamientos de 100 y 40. La ficha histórica conserva 540 al cambiar el primero a 125 y obtener 565 en vivo. Tras restaurar el JSON se conservan cantidades, crédito, preparación y saldo de 2 g, partiendo de 2 g comprados más 6 g manuales y descontando 6 g. Se probaron fallo local sin borradores ni outbox parciales y conflicto remoto sin cambios de cursor ni altas parciales, incluido el reintento.
+- [x] [Procedimiento de publicación](DEPLOYMENT-PLAN.md#publicación-de-v11). Ensayo en PostgreSQL 17.12 local desde las diez migraciones de 7d93816 con datos sintéticos, incluidos 28 registros de recetas, 26 snapshots, 126 entradas de plan y 117 recibos. Copia con pg_dump y restauración en otra base. Coincidieron las huellas completas de las 19 tablas antes, al restaurar y después de aplicar únicamente `20261231020000_v11`. Once checksums coincidentes, estado actualizado y diff Prisma vacío. Sin acceso remoto a la base.
+
+#### Historiales extensos de despensa
+
+Ejecutar tras pnpm build con TEST_DATABASE_URL de una mise_test local desechable y migrada. Usar `node --test apps/web/test/pantry-history.mjs` y `MISE_HISTORY_ROWS=20000 node --test apps/web/test/pantry-history.mjs`. El ensayo siembra movimientos sintéticos de una línea, alterna entradas y salidas, añade tres lotes de veinte operaciones, repite sus recibos, comprueba el saldo y abre la despensa sin conexión. En las columnas de 4 960 se compara el mismo escenario antes y después de la corrección.
+
+| Medida local | 4 960 antes | 4 960 después | 20 060 después |
+| --- | ---: | ---: | ---: |
+| Push de 20, mediana de 3 en PostgreSQL | 295 ms | 36 ms | 85 ms |
+| Apertura sin red en Chrome | 896 ms | 844 ms | 833 ms |
+| Ajuste local hasta ver el saldo en Chrome | 1 206 ms | 218 ms | 845 ms |
+| Tarjetas iniciales, incluido inventario | 4 961 | 81 | 81 |
+| Confirmar importación en fake-indexeddb | 60 041 ms | 856 ms | Supera el límite |
+
+Son observaciones de laboratorio, una muestra por escenario salvo el push. La restauración mide el commit local tras la vista previa, no la red ni el rendimiento de almacenamiento de un teléfono. Se comprobaron también el acceso a movimientos anteriores y el rechazo explícito de la exportación al superar 5 000 registros. El diario completo sigue en memoria durante la proyección. Los límites JSON de 5 000 registros totales y 10 MB siguen vigentes.
+
+## Recetario posterior al cierre de V1.1
+
+- Cambio de categorías en tarjetas de platos con guardado inmediato en IndexedDB y outbox. Se conserva al menos una categoría. Los acompañamientos quedan fuera del selector.
+- Descarga local del recetario completo con índice y referencias navegables. Se usa pdf-lib bajo demanda para generar un archivo descargable con enlaces internos. La PWA precarga el módulo para uso offline.
+- Verificación local en Chrome y PostgreSQL aislado. Nueve casos de recetario, vínculos y planificación superados tras repetir los dos casos corregidos. A 320 px sin conexión se comprobó añadir, quitar, recargar, filtrar y descargar las cuatro fichas con un acompañamiento compartido. Se revisó visualmente la paginación A4. Build, lint y tipos correctos.

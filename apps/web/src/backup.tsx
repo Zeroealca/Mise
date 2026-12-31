@@ -130,6 +130,7 @@ export default function BackupPanel({
             recipe: "Recetas",
             plan: "Planes",
             shopping: "Productos",
+            pantry: "Movimientos de despensa",
           }).map(([key, label]) => (
             <p key={key}>
               {label} ·{" "}

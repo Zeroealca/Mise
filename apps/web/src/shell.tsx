@@ -6,6 +6,7 @@ const paths = {
   Planes:
     "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M8 3v4m8-4v4M3 10h18M8 15h3",
   Compras: "M2 10h20l-3 10H5ZM6 10l4-7m8 7-4-7m-4 11v2m4-2v2",
+  Despensa: "M5 3h14v18H5zM5 11h14M9 7v1m0 6v3",
 };
 export type Page = keyof typeof paths;
 export type Visit = { page: Page; id?: string; create?: boolean };

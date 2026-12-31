@@ -55,6 +55,7 @@ export async function exportBackup(db: LocalStore) {
     recipes: collect("recipe"),
     plans,
     shopping,
+    pantry: collect("pantry"),
     archivedIngredients: [...ingredients].filter((i) => !active.has(i)),
     archivedRecipes: [...recipes].filter((i) => !active.has(i)),
   });
@@ -73,6 +74,7 @@ export async function parseBackup(text: string) {
       "recipes",
       "plans",
       "shopping",
+      "pantry",
       "archivedIngredients",
       "archivedRecipes",
     ].reduce(
@@ -191,11 +193,29 @@ export async function preview(db: LocalStore, text: string) {
     r.planId = remap(r.planId);
     r.listId = await deriveId(listKey(r.planId, r.start, r.end));
     if (r.ingredientId) r.ingredientId = remap(r.ingredientId);
-    add(
-      "shopping",
-      r.ingredientId ? await deriveId(productKey(r)) : remap(id),
-      r,
-    );
+    if (r.ingredientId) ids.set(id, await deriveId(productKey(r)));
+    add("shopping", remap(id), r);
+  }
+  let order = Math.max(
+    0,
+    ...(await db.visible())
+      .filter((r) => r.entity === "pantry")
+      .map((r) => Number(r.payload?.order)),
+  );
+  for (const { id, data } of (b.pantry ?? []).sort(
+    (a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id),
+  )) {
+    data.order = ++order;
+    data.restored = true;
+    if (data.previousMinimum)
+      data.previousMinimum = remap(data.previousMinimum);
+    if (data.reversal) data.reversal = remap(data.reversal);
+    if (data.meal) data.meal.planId = remap(data.meal.planId);
+    for (const l of data.lines) {
+      l.ingredientId = remap(l.ingredientId);
+      if (l.purchase) l.purchase = remap(l.purchase);
+    }
+    add("pantry", remap(id), data);
   }
   requireOwner(db);
   return { rows, renamed, db };
@@ -207,11 +227,14 @@ export function commitImport(
   const { db, rows } = batch;
   return db.transaction("rw", db.tables, async () => {
     requireOwner(db);
+    const movements = rows.filter((r) => r.entity === "pantry");
     for (const { entity, id, data, archive } of rows) {
+      if (entity === "pantry") continue;
       if (!authorized() || (await db.read(id))) throw new RangeError();
       await db.write({ ...db.create(entity), aggregateId: id }, "create", data);
       if (archive) await db.write((await db.edit(id)).context, "delete", null);
     }
+    await db.restoreMovements(movements, authorized);
     if (!authorized()) throw new RangeError();
   });
 }

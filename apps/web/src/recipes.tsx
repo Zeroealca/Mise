@@ -5,7 +5,13 @@ import type { ImportedRecipe } from "@mise/validation";
 import { catalogOf, Merge } from "./catalog-links";
 import { recipeGroups, withSides, extractSide } from "@mise/validation";
 import { Icon } from "./shell";
-import { useEffect, useState } from "react";
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useEffect,
+  useState,
+} from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import {
   liveQuery,
@@ -24,7 +30,7 @@ import {
   type Recipe,
   type Payload,
 } from "@mise/validation";
-import { allowed } from "./access";
+import { AuthorizationLifetime, allowed } from "./access";
 
 import { explain } from "./recipe-errors";
 type Catalog = Map<string, string>;
@@ -44,7 +50,7 @@ async function save(
   conversionId?: string,
 ) {
   if (!allowed(db.account)) throw new Error("expired");
-  await db.write(
+  return db.write(
     ctx,
     value ? (ctx.baseVersion ? "update" : "create") : "delete",
     value,
@@ -68,6 +74,67 @@ function missingName(
       ? original.name
       : line.ingredientId;
   return name + " (no disponible)";
+}
+function DownloadCookbook({
+  db,
+  cards,
+  names,
+  onError,
+}: {
+  db: LocalStore;
+  cards: (Recipe & { id: string })[];
+  names: Catalog;
+  onError: (error: string) => void;
+}) {
+  const lifetime = useContext(AuthorizationLifetime);
+  const [busy, wait] = useState(false);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const active = () =>
+    mounted.current && !!lifetime && !lifetime.aborted && allowed(db.account);
+  async function download() {
+    if (busy || !active()) return;
+    wait(true);
+    onError("");
+    try {
+      const { cookbookPdf } = await import("./cookbook-pdf");
+      const bytes = await cookbookPdf(cards, names, active);
+      if (!active()) return;
+      const link = document.createElement("a");
+      link.download = "Mise - Mi recetario.pdf";
+      link.href = URL.createObjectURL(
+        new Blob([new Uint8Array(bytes)], { type: "application/pdf" }),
+      );
+      try {
+        link.click();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      }
+    } catch {
+      if (active())
+        onError(
+          "No se pudo generar el PDF del recetario. Vuelve a intentarlo.",
+        );
+    } finally {
+      if (mounted.current) wait(false);
+    }
+  }
+  return (
+    <button
+      className="secondary"
+      aria-busy={busy}
+      data-editing={busy || undefined}
+      disabled={busy}
+      onClick={() => void download()}
+    >
+      {busy ? "Preparando PDF…" : "Descargar recetario PDF"}
+    </button>
+  );
 }
 export default function Cookbook({
   db,
@@ -309,6 +376,14 @@ export default function Cookbook({
             <h2 tabIndex={-1}>
               {catalog ? "Catálogo de ingredientes" : "Mi recetario"}
             </h2>
+            {!catalog && writable && raw.length > 0 && (
+              <DownloadCookbook
+                db={db}
+                cards={raw}
+                names={available}
+                onError={setError}
+              />
+            )}
             {writable && (
               <button
                 onClick={() => {
@@ -479,26 +554,33 @@ export default function Cookbook({
                   </p>
                 )}
                 {results.map((r) => (
-                  <button
-                    className="tile text-left"
-                    key={r.id}
-                    onClick={() => {
-                      notify("");
-                      setDetail(r.id);
-                    }}
-                  >
-                    <span className="eyebrow">
-                      <Icon name={r.categories[0]!} />
-                      {r.categories.map((c) => categories[c]).join(" · ")}
-                    </span>
-                    <span className="dish-title">{r.name}</span>
-                    {r.isSide && <small>Acompañamiento</small>}
-                    <DraftNotice recipe={r} />
-                    <span className="block font-normal">
-                      {r.portions} {r.portions === 1 ? "porción" : "porciones"}
-                      {r.pending ? " · Pendiente" : ""}
-                    </span>
-                  </button>
+                  <article className="recipe-tile" key={r.id}>
+                    <button
+                      className="tile text-left"
+                      onClick={() => {
+                        notify("");
+                        setDetail(r.id);
+                      }}
+                    >
+                      <span className="eyebrow">
+                        <Icon name={r.isSide ? "bowl" : r.categories[0]!} />
+                        {r.isSide
+                          ? "Acompañamiento"
+                          : r.categories.map((c) => categories[c]).join(" · ")}
+                      </span>
+                      <span className="dish-title">{r.name}</span>
+
+                      <DraftNotice recipe={r} />
+                      <span className="block font-normal">
+                        {r.portions}{" "}
+                        {r.portions === 1 ? "porción" : "porciones"}
+                        {r.pending ? " · Pendiente" : ""}
+                      </span>
+                    </button>
+                    {writable && !r.isSide && (
+                      <QuickCategories db={db} recipe={r} onSaved={notify} />
+                    )}
+                  </article>
                 ))}
               </>
             )}
@@ -506,6 +588,77 @@ export default function Cookbook({
         </>
       )}
     </section>
+  );
+}
+
+function QuickCategories({
+  db,
+  recipe,
+  onSaved,
+}: {
+  db: LocalStore;
+  recipe: Recipe & { id: string };
+  onSaved: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function toggle(category: keyof typeof categories, checked: boolean) {
+    setBusy(true);
+    setError("");
+    onSaved("");
+    try {
+      const { context, payload } = await db.edit(recipe.id);
+      const current = recipeSchema.safeParse(payload);
+      if (!current.success || current.data.isSide) {
+        setError("La receta cambió. Revisa el recetario.");
+        return;
+      }
+      const selected = current.data.categories;
+      if (selected.includes(category) === checked) return;
+      const next = checked
+        ? [...selected, category]
+        : selected.filter((c) => c !== category);
+      if (!next.length) {
+        setError("Selecciona otra categoría antes de quitar la última.");
+        return;
+      }
+      await save(db, context, { ...current.data, categories: next });
+      onSaved(
+        "Categorías de «" +
+          current.data.name +
+          "» guardadas en este dispositivo.",
+      );
+    } catch (e) {
+      setError(explain(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details className="px-4 text-sm">
+      <summary aria-label={"Cambiar categorías de " + recipe.name}>
+        Cambiar categorías
+      </summary>
+      <fieldset disabled={busy} className="choices flex-wrap pb-3">
+        <legend className="sr-only">Categorías del plato</legend>
+        {(Object.keys(categories) as (keyof typeof categories)[]).map((id) => {
+          const checked = recipe.categories.includes(id);
+          return (
+            <label key={id} className="flex min-h-11 items-center gap-2">
+              <input
+                className="m-0 size-5"
+                type="checkbox"
+                checked={checked}
+                disabled={checked && recipe.categories.length === 1}
+                onChange={(e) => void toggle(id, e.currentTarget.checked)}
+              />
+              {categories[id]}
+            </label>
+          );
+        })}
+      </fieldset>
+      {error && <p role="alert">{error}</p>}
+    </details>
   );
 }
 function SectionLinks() {
@@ -549,8 +702,10 @@ function Detail({
   return (
     <>
       <p>
-        {r.categories.map((c) => categories[c]).join(" · ")} ·{" "}
-        {r.pending ? "Pendiente de sincronizar" : "Sincronizada"}
+        {r.isSide
+          ? "Acompañamiento"
+          : r.categories.map((c) => categories[c]).join(" · ")}{" "}
+        · {r.pending ? "Pendiente de sincronizar" : "Sincronizada"}
       </p>
       <h2 tabIndex={-1}>{r.name}</h2>
       <DraftNotice recipe={r} />
@@ -751,8 +906,18 @@ function RecipeForm({
   aliases: Catalog;
   sides: (Recipe & { id: string })[];
 }) {
-  const [conversion, convert] = useState("");
-  const [kcal, setKcal] = useState("");
+  type Selection = { kcal: string; subtract: boolean };
+  const [conversions, convert] = useState<Record<string, Selection>>({});
+  const converting = Object.keys(conversions).length > 0;
+  function updateConversion(id: string, value?: Selection) {
+    setError("");
+    convert((previous) => {
+      const next = { ...previous };
+      if (value) next[id] = value;
+      else delete next[id];
+      return next;
+    });
+  }
   const [target, setTarget] = useState<Target>();
   const [queries, setQueries] = useState<Record<string, string>>({});
   const [removing, setRemoving] = useState("");
@@ -779,8 +944,7 @@ function RecipeForm({
           steps: [{ id: crypto.randomUUID(), instruction: "", position: 0 }],
         },
   });
-  const edited =
-    !!conversion || isDirty || Object.values(queries).some(Boolean);
+  const edited = converting || isDirty || Object.values(queries).some(Boolean);
   useDirty(report, edited || !!target);
   const lines = useFieldArray({ control, name: "ingredients", keyName: "key" });
   const steps = useFieldArray({ control, name: "steps", keyName: "key" });
@@ -916,6 +1080,7 @@ function RecipeForm({
       (order.get(b.sectionId ?? "") ?? -1);
     const parsed = recipeSchema.safeParse({
       ...fields,
+      ...(fields.isSide && !editor.payload ? { categories: [] } : {}),
       ...(sideIds?.length ? { sideIds } : {}),
       ...(groups?.length
         ? { sections: groups.map((g, position) => ({ ...g, position })) }
@@ -958,27 +1123,50 @@ function RecipeForm({
       return;
     }
     try {
-      if (conversion) {
-        const ctx = db.create("recipe");
-        const value = kcal === "" ? null : Number(kcal);
-        if (
-          value !== null &&
-          parsed.data.calories !== null &&
-          value > parsed.data.calories
-        ) {
-          setError("El acompañamiento supera las calorías del plato.");
+      if (converting) {
+        const selected = (parsed.data.sections ?? []).filter(
+          (section) => conversions[section.id],
+        );
+        if (selected.length > 19) {
+          setError("Convierte hasta 19 secciones por guardado.");
           return;
         }
-        const { main, side } = extractSide(
-          parsed.data,
-          conversion,
-          ctx.aggregateId,
-          value,
-        );
+        let main = parsed.data;
+        let remaining = main.calories;
+        const additions: { ctx: EditContext; side: Recipe }[] = [];
+        for (const section of selected) {
+          const { kcal, subtract } = conversions[section.id]!;
+          const value = kcal === "" ? null : Number(kcal);
+          if (subtract && value !== null && remaining !== null) {
+            remaining -= value;
+            if (remaining < 0) {
+              setError(
+                "Las kcal que elegiste restar superan el total del plato.",
+              );
+              return;
+            }
+          }
+          const ctx = db.create("recipe");
+          const result = extractSide(
+            main,
+            section.id,
+            ctx.aggregateId,
+            value,
+            subtract,
+          );
+          main = result.main;
+          additions.push({ ctx, side: result.side });
+        }
         await db.transaction("rw", db.tables, async () => {
           const conversionId = crypto.randomUUID();
-          await save(db, ctx, side, conversionId);
-          await save(db, editor.context, main, conversionId);
+          const operations = [];
+          for (const { ctx, side } of additions)
+            operations.push(await save(db, ctx, side, conversionId));
+          operations.push(await save(db, editor.context, main, conversionId));
+          if (
+            new TextEncoder().encode(JSON.stringify(operations)).length > 63800
+          )
+            throw new Error("conversion-size");
         });
       } else await save(db, editor.context, parsed.data);
       done();
@@ -988,7 +1176,7 @@ function RecipeForm({
   });
   function removeSection(index: number, discard: boolean) {
     const id = sections.fields[index]!.id;
-    if (conversion === id) convert("");
+    updateConversion(id);
     for (const field of ["ingredients", "steps"] as const) {
       const rows = getValues(field);
       const indexes = rows.flatMap((r, i) => (r.sectionId === id ? [i] : []));
@@ -1270,12 +1458,13 @@ function RecipeForm({
               Importar receta JSON
             </button>
           ))}
-        {!editor.payload && !linked.length && !conversion && (
+        {!editor.payload && !linked.length && !converting && (
           <label>
             Tipo de receta
             <select
               value={isSide ? "side" : "main"}
               onChange={(e) => {
+                setError("");
                 const values = getValues();
                 if (e.target.value === "side") values.isSide = true;
                 else delete values.isSide;
@@ -1291,22 +1480,24 @@ function RecipeForm({
           Nombre de la receta
           <input maxLength={120} {...register("name")} />
         </label>
-        <fieldset className="choices">
-          <legend>Categorías</legend>
-          <div className="flex flex-wrap gap-1">
-            {Object.entries(categories).map(([id, label]) => (
-              <label key={id} className="flex items-center gap-2 py-2">
-                <input
-                  className="m-0 size-5"
-                  type="checkbox"
-                  value={id}
-                  {...register("categories")}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        {!isSide && (
+          <fieldset className="choices">
+            <legend>Categorías</legend>
+            <div className="flex flex-wrap gap-1">
+              {Object.entries(categories).map(([id, label]) => (
+                <label key={id} className="flex items-center gap-2 py-2">
+                  <input
+                    className="m-0 size-5"
+                    type="checkbox"
+                    value={id}
+                    {...register("categories")}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <label>
             Porciones base
@@ -1368,80 +1559,117 @@ function RecipeForm({
         )}
         {sections.fields.length > 0 && <h3>General</h3>}
         {content("")}
-        {sections.fields.map((section, index) => (
-          <details open key={section.key} className="recipe-part">
-            <summary>{titles?.[index]?.name || "Nueva sección"}</summary>
-            <label>
-              Nombre de la sección{" "}
-              <input maxLength={120} {...register(`sections.${index}.name`)} />
-            </label>
-            {!isSide && (
+        {sections.fields.map((section, index) => {
+          const choice = conversions[section.id];
+          return (
+            <details open key={section.key} className="recipe-part">
+              <summary>{titles?.[index]?.name || "Nueva sección"}</summary>
               <label>
+                Nombre de la sección{" "}
                 <input
-                  type="checkbox"
-                  disabled={!!conversion && conversion !== section.id}
-                  checked={conversion === section.id}
-                  onChange={(e) => {
-                    convert(e.target.checked ? section.id : "");
-                    setKcal("");
-                  }}
+                  maxLength={120}
+                  {...register(`sections.${index}.name`)}
                 />
-                Convertir en acompañamiento al guardar
               </label>
-            )}
-            {conversion === section.id && (
-              <label>
-                kcal del acompañamiento por persona (opcional)
-                <input
-                  type="number"
-                  min="0"
-                  value={kcal}
-                  onChange={(e) => setKcal(e.target.value)}
-                />
-                <small>
-                  Se restarán del total. Si se desconocen, las kcal de ambos
-                  quedarán sin determinar.
-                </small>
-              </label>
-            )}
-            <Order
-              label="sección"
-              index={index}
-              count={sections.fields.length}
-              move={sections.move}
-              remove={() => setRemoving(section.id)}
-            />
-            {removing === section.id && (
-              <div className="book" role="group" aria-label="Eliminar sección">
-                <p>
-                  ¿Qué quieres hacer con los ingredientes y pasos de esta
-                  sección?
-                </p>
-                <button
-                  type="button"
-                  onClick={() => removeSection(index, false)}
+              {!isSide && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!choice}
+                    onChange={(e) =>
+                      updateConversion(
+                        section.id,
+                        e.target.checked
+                          ? { kcal: "", subtract: true }
+                          : undefined,
+                      )
+                    }
+                  />
+                  Convertir en acompañamiento al guardar
+                </label>
+              )}
+              {choice && (
+                <>
+                  <label>
+                    kcal del acompañamiento por persona (opcional)
+                    <input
+                      type="number"
+                      min="0"
+                      max="2147483647"
+                      value={choice.kcal}
+                      onChange={(e) =>
+                        updateConversion(section.id, {
+                          ...choice,
+                          kcal: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={choice.subtract}
+                      onChange={(e) =>
+                        updateConversion(section.id, {
+                          ...choice,
+                          subtract: e.target.checked,
+                        })
+                      }
+                    />{" "}
+                    Restar estas kcal del total del plato
+                  </label>
+                  <small>
+                    {!choice.subtract
+                      ? "Las kcal de este acompañamiento se sumarán al servir el plato."
+                      : choice.kcal === ""
+                        ? "Sin esta cantidad, las kcal del plato principal quedarán sin determinar."
+                        : "Marca esta opción si el total ya incluye este acompañamiento."}
+                  </small>
+                </>
+              )}
+              <Order
+                label="sección"
+                index={index}
+                count={sections.fields.length}
+                move={sections.move}
+                remove={() => setRemoving(section.id)}
+              />
+              {removing === section.id && (
+                <div
+                  className="book"
+                  role="group"
+                  aria-label="Eliminar sección"
                 >
-                  Mover a General y quitar sección
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => removeSection(index, true)}
-                >
-                  Eliminar sección y contenido
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => setRemoving("")}
-                >
-                  Cancelar
-                </button>
-              </div>
-            )}
-            {content(section.id)}
-          </details>
-        ))}
+                  <p>
+                    ¿Qué quieres hacer con los ingredientes y pasos de esta
+                    sección?
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => removeSection(index, false)}
+                  >
+                    Mover a General y quitar sección
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => removeSection(index, true)}
+                  >
+                    Eliminar sección y contenido
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setRemoving("")}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              )}
+              {content(section.id)}
+            </details>
+          );
+        })}
         <button
           type="button"
           className="secondary"

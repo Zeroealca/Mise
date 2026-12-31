@@ -335,28 +335,30 @@ export function QuickEntry({
                       }
                     />
                   </label>
-                  <fieldset className="choices">
-                    <legend>Categorías</legend>
-                    {(
-                      Object.keys(categories) as ImportedRecipe["categories"]
-                    ).map((key) => (
-                      <label key={key}>
-                        <input
-                          type="checkbox"
-                          checked={preview.categories.includes(key)}
-                          onChange={(e) =>
-                            setPreview({
-                              ...preview,
-                              categories: e.target.checked
-                                ? [...preview.categories, key]
-                                : preview.categories.filter((k) => k !== key),
-                            })
-                          }
-                        />
-                        {categories[key]}
-                      </label>
-                    ))}
-                  </fieldset>
+                  {!preview.isSide && (
+                    <fieldset className="choices">
+                      <legend>Categorías</legend>
+                      {(
+                        Object.keys(categories) as ImportedRecipe["categories"]
+                      ).map((key) => (
+                        <label key={key}>
+                          <input
+                            type="checkbox"
+                            checked={preview.categories.includes(key)}
+                            onChange={(e) =>
+                              setPreview({
+                                ...preview,
+                                categories: e.target.checked
+                                  ? [...preview.categories, key]
+                                  : preview.categories.filter((k) => k !== key),
+                              })
+                            }
+                          />
+                          {categories[key]}
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
                   <label>
                     Porciones
                     <input

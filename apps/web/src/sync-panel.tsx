@@ -16,6 +16,7 @@ import {
   type State,
 } from "@mise/sync";
 import {
+  movementSchema,
   shoppingSchema,
   recipeSchema,
   recipeGroups,
@@ -37,6 +38,7 @@ import { request } from "./session";
 
 import { useKitchenLock } from "./kitchen-transition";
 const Kitchen = lazy(() => import("./kitchen"));
+const Pantry = lazy(() => import("./pantry"));
 const Planner = lazy(() => import("./plans"));
 const BackupPanel = lazy(() => import("./backup"));
 const Cookbook = lazy(() => import("./recipes"));
@@ -45,6 +47,7 @@ const contentNames: Record<string, string> = {
   recipe: "Receta",
   plan: "Plan",
   shopping: "Compra",
+  pantry: "Movimiento de despensa",
 };
 const labels: Record<State, string> = {
   invalid: "No se pudo validar el envío. Se conservan tus cambios.",
@@ -106,6 +109,14 @@ export function SyncPanel({
     "id-reused": "El identificador de operación ya está en uso.",
     "restore-required": "El elemento fue eliminado.",
     "not-deleted": "El elemento ya está activo.",
+    "already-prepared": "Otra persona ya registró esta comida.",
+    "already-added":
+      "Ya se incorporó esta compra. Revisa la entrada pendiente.",
+    insufficient: "Las existencias cambiaron. No se aplicó el descuento.",
+    "minimum-changed": "El mínimo cambió en otro dispositivo.",
+    "invalid-purchase":
+      "La compra cambió. Revisa el total antes de incorporarla.",
+    "meal-changed": "Cambió la comida o el saldo. Vuelve a revisar el consumo.",
     unsupported: "Actualiza Mise para continuar.",
   };
   const lifetime = useContext(AuthorizationLifetime);
@@ -264,6 +275,20 @@ export function SyncPanel({
             ),
           ].join("\n");
         }
+        const movement = movementSchema.safeParse(value);
+        if (movement.success)
+          return [
+            movement.data.label,
+            ...movement.data.lines.map(
+              (l) =>
+                (names.get(l.ingredientId) ?? "Ingrediente") +
+                " · " +
+                (l.out ? "−" : "+") +
+                l.quantity +
+                " " +
+                units[l.unit],
+            ),
+          ].join("\n");
         const purchase = shoppingSchema.safeParse(value);
         if (purchase.success) {
           const r = purchase.data;
@@ -429,7 +454,7 @@ export function SyncPanel({
     };
   }, [db, stop]);
   useEffect(() => {
-    setShopping.current(visit.page === "Compras");
+    setShopping.current(visit.page === "Compras" || visit.page === "Despensa");
   }, [visit.page, account.workspace.hasOtherMembers, db, stop]);
   return (
     <AppShell
@@ -617,7 +642,9 @@ export function SyncPanel({
       <Suspense
         fallback={<p role="status">Preparando {visit.page.toLowerCase()}…</p>}
       >
-        {visit.page === "Recetas" ? (
+        {visit.page === "Despensa" ? (
+          <Pantry db={db} report={setDirty} />
+        ) : visit.page === "Recetas" ? (
           <Cookbook db={db} report={setDirty} />
         ) : (
           <Planner
@@ -680,13 +707,15 @@ export function SyncPanel({
             )}
             {i.status === "rejected" && !i.remoteVersion && i.hasPayload && (
               <p>
-                {i.entity === "shopping"
-                  ? "Revisa el plan y sus ingredientes antes de reintentar."
-                  : i.entity === "plan"
-                    ? "Revisa las dependencias y usa «Conservar mi edición» para reintentar el plan."
-                    : i.entity === "recipe"
-                      ? "Edita la receta en el recetario y guarda las correcciones. Después elige «Conservar mi edición» para volver a enviarla."
-                      : "Corrige el nombre en Ingredientes o reemplaza el ingrediente en las recetas vinculadas antes de descartar el alta."}
+                {i.entity === "pantry"
+                  ? "Movimiento sin aplicar. Revisa las existencias compartidas y descarta la copia rechazada antes de volver a registrarlo."
+                  : i.entity === "shopping"
+                    ? "Revisa el plan y sus ingredientes antes de reintentar."
+                    : i.entity === "plan"
+                      ? "Revisa las dependencias y usa «Conservar mi edición» para reintentar el plan."
+                      : i.entity === "recipe"
+                        ? "Edita la receta en el recetario y guarda las correcciones. Después elige «Conservar mi edición» para volver a enviarla."
+                        : "Corrige el nombre en Ingredientes o reemplaza el ingrediente en las recetas vinculadas antes de descartar el alta."}
               </p>
             )}
             {i.status !== "incompatible" &&
@@ -694,8 +723,8 @@ export function SyncPanel({
                 .filter(
                   (choice) =>
                     choice !== "local" ||
-                    i.hasPayload ||
-                    (!i.deleted && i.remoteVersion > 0),
+                    (i.entity !== "pantry" &&
+                      (i.hasPayload || (!i.deleted && i.remoteVersion > 0))),
                 )
                 .map((choice) => (
                   <button
